@@ -184,11 +184,25 @@ export interface RateItem {
 
 export type JobStatus = 'Received' | 'Processing' | 'Pending' | 'Ready' | 'Completed' | 'On Hold';
 
+export type PaymentStatus =
+  | 'Paid'
+  | '50% Advance Pending'
+  | 'Half Advance Pending'
+  | 'Payment Due - On Hold'
+  | 'Unpaid';
+
+export interface StatusHistoryItem {
+  status: JobStatus;
+  timestamp: string;
+  note?: string;
+}
+
 export interface WorkJob {
   id: string;
-  trackingCode: string;
+  trackingCode: string; // e.g. AK-94821
   customerName: string;
   customerMobile: string;
+  customerEmail?: string;
   serviceName: string;
   serviceCode?: string;
   serviceId?: string;
@@ -197,11 +211,48 @@ export interface WorkJob {
   chargeBreakdown?: ServiceChargeItem[];
   status: JobStatus;
   statusNotes: string;
+  statusHistory?: StatusHistoryItem[];
   estimatedDelivery?: string;
   priceTotal?: string;
   amountPaid?: string;
+  docsTotal?: number;
+  docsReceived?: number;
+  docsPendingNote?: string;
+  totalAmount?: number;
+  paidAmount?: number;
+  pendingAmount?: number;
+  paymentStatus?: string;
+  onHoldReason?: string;
+  completedDocFileName?: string;
+  completedDocOriginalName?: string;
+  completedDocMimeType?: string;
+  completedDocFilePath?: string;
+  completedDocUploadedAt?: string;
+  completedDocAvailable?: boolean;
+  digitalLockerShieldActive?: boolean;
+  digitalLockerFee?: number;
+  digitalLockerStatus?: 'Active Shield' | 'Not Active';
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CustomerPortalSummary {
+  totalAmount: number;
+  totalPaid: number;
+  totalDue: number;
+  activeShieldCount: number;
+  readyDocsCount: number;
+}
+
+export interface CustomerPortalData {
+  customer: {
+    name: string;
+    email?: string;
+    mobile: string;
+    tokenNumber?: string;
+  };
+  summary: CustomerPortalSummary;
+  jobs: WorkJob[];
 }
 
 export interface UploadedDocumentRecord {

@@ -22,7 +22,9 @@ import {
   BellRing,
   Sparkles,
   Award,
-  ShieldAlert
+  ShieldAlert,
+  User,
+  UserCheck
 } from 'lucide-react';
 import { ThemeToggleIcon } from './ThemeToggleIcon';
 import { SiteInfo } from '../types';
@@ -32,6 +34,9 @@ import { useLanguage, Language, TRANSLATIONS } from '../lib/language';
 interface NavbarProps {
   siteInfo: SiteInfo;
   onOpenAdmin: () => void;
+  onOpenCustomerPortal?: () => void;
+  isCustomerLoggedIn?: boolean;
+  customerName?: string;
   activeSection: string;
   onNavigate: (sectionId: string) => void;
   theme?: ThemeMode;
@@ -43,6 +48,9 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   siteInfo,
   onOpenAdmin,
+  onOpenCustomerPortal,
+  isCustomerLoggedIn,
+  customerName,
   activeSection,
   onNavigate,
   theme,
@@ -204,7 +212,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className={`w-full sticky top-0 z-40 backdrop-blur-md border-b shadow-md transition-colors ${
+    <header className={`print:hidden w-full sticky top-0 z-40 backdrop-blur-md border-b shadow-md transition-colors ${
       currentTheme === 'dark'
         ? 'bg-slate-900/95 border-slate-800 text-slate-100'
         : 'bg-white/95 border-slate-200 text-slate-900'
@@ -299,6 +307,36 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <span className={currentTheme === 'dark' ? 'text-slate-700' : 'text-slate-300'}>|</span>
+
+            {onOpenCustomerPortal && (
+              <>
+                <button
+                  onClick={onOpenCustomerPortal}
+                  className={`inline-flex items-center gap-1.5 transition-all cursor-pointer text-[11px] font-black tracking-wide px-3 py-1 rounded-full border shadow-sm ${
+                    isCustomerLoggedIn
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/50 shadow-emerald-600/20'
+                      : 'bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white border-indigo-400/40 shadow-indigo-600/20'
+                  }`}
+                  title="Customer Portal & Digital Document Locker (ग्राहक लॉगिन / मेरा खाता)"
+                >
+                  {isCustomerLoggedIn ? (
+                    <>
+                      <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span className="max-w-[140px] truncate">
+                        {customerName ? `${customerName} • मेरा खाता` : 'मेरा खाता (Logged In)'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <User className="w-3.5 h-3.5 shrink-0" />
+                      <span>Customer Login / मेरा खाता</span>
+                    </>
+                  )}
+                </button>
+
+                <span className={currentTheme === 'dark' ? 'text-slate-700' : 'text-slate-300'}>|</span>
+              </>
+            )}
 
             <button
               onClick={onOpenAdmin}
@@ -620,6 +658,23 @@ export const Navbar: React.FC<NavbarProps> = ({
               />
             </button>
 
+            {/* Mobile Quick Customer Portal Button */}
+            {onOpenCustomerPortal && (
+              <button
+                onClick={onOpenCustomerPortal}
+                className={`p-2 rounded-xl transition-colors border flex items-center gap-1 cursor-pointer ${
+                  isCustomerLoggedIn
+                    ? 'text-white bg-emerald-600 border-emerald-500'
+                    : 'text-white bg-indigo-600 hover:bg-indigo-500 border-indigo-500'
+                }`}
+                title="Customer Login / मेरा खाता"
+                aria-label="Customer Login / मेरा खाता"
+              >
+                {isCustomerLoggedIn ? <UserCheck className="w-4 h-4 shrink-0" /> : <User className="w-4 h-4 shrink-0" />}
+                <span className="text-[11px] font-black">खाता</span>
+              </button>
+            )}
+
             {/* Mobile Quick Track Anchor */}
             <a
               href="#track"
@@ -922,8 +977,29 @@ export const Navbar: React.FC<NavbarProps> = ({
               </a>
             </div>
 
-            {/* Admin Portal Button */}
-            <div className="mt-2.5">
+            {/* Customer Portal & Admin Portal Buttons */}
+            <div className="mt-2.5 space-y-2">
+              {onOpenCustomerPortal && (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenCustomerPortal();
+                  }}
+                  className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-black tracking-wide text-xs transition-all cursor-pointer shadow-md ${
+                    isCustomerLoggedIn
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white'
+                  }`}
+                >
+                  {isCustomerLoggedIn ? <UserCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
+                  <span>
+                    {isCustomerLoggedIn
+                      ? `${customerName || 'Customer'} • मेरा खाता (Customer Portal)`
+                      : 'Customer Login / मेरा खाता'}
+                  </span>
+                </button>
+              )}
+
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);

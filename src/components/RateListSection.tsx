@@ -45,7 +45,14 @@ export const RateListSection: React.FC<RateListSectionProps> = ({ rates, siteInf
   }, [activeRates, selectedCat, rateSearch]);
 
   const handlePrint = () => {
+    document.documentElement.setAttribute('data-print-section', 'rates');
+    const cleanup = () => {
+      document.documentElement.removeAttribute('data-print-section');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
     window.print();
+    setTimeout(cleanup, 1000);
   };
 
   return (
@@ -66,7 +73,7 @@ export const RateListSection: React.FC<RateListSectionProps> = ({ rates, siteInf
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 print:hidden">
             <button
               onClick={handlePrint}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-sm"
@@ -78,7 +85,7 @@ export const RateListSection: React.FC<RateListSectionProps> = ({ rates, siteInf
         </div>
 
         {/* Search & Category Filter */}
-        <div className="space-y-4 mb-8">
+        <div className="space-y-4 mb-8 print:hidden">
           <div className="relative max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input

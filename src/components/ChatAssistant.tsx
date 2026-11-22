@@ -328,7 +328,7 @@ export const ChatAssistant: React.FC = () => {
   const botDisplaySubtitle = config?.botSubtitle || 'Online • Instant Docs, Timings & Work Tracking';
 
   return (
-    <>
+    <div className="print:hidden">
       {/* Floating Teaser Bubble (Dismissible preview tooltip) */}
       <AnimatePresence>
         {showTeaser && !isOpen && (
@@ -693,6 +693,6 @@ export const ChatAssistant: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </div>
   );
 };

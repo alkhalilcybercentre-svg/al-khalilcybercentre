@@ -62,7 +62,10 @@ import {
   Radio,
   Laptop,
   Monitor,
-  Truck
+  Truck,
+  Copy,
+  Wallet,
+  History
 } from 'lucide-react';
 import { ServiceVisual } from './ServiceVisual';
 import { AdminChatbotTab } from './admin/AdminChatbotTab';
@@ -153,7 +156,8 @@ import {
   getDocumentDownloadUrl,
   getDocumentViewUrl,
   downloadAdminDocument,
-  fetchAdminDocumentBlob
+  fetchAdminDocumentBlob,
+  uploadAdminCompletedDoc
 } from '../lib/api';
 
 interface AdminPanelProps {
@@ -177,6 +181,36 @@ type AdminTab =
   | 'documents'
   | 'settings'
   | 'security';
+
+const HINDI_STATUS_PRESETS = [
+  { label: 'दस्तावेज़ प्राप्त', text: 'आपके दस्तावेज़ प्राप्त हो गए हैं।' },
+  { label: 'काम जारी है', text: 'आपका काम प्रोसेसिंग में है।' },
+  {
+    label: '50% एडवांस बाकी',
+    text: 'सेंटर के नियम के अनुसार काम आगे बढ़ाने के लिए कम से कम 50% पेमेंट जमा करना ज़रूरी है। कृपया बाकी एडवांस जमा करें।'
+  },
+  { label: 'कमी / बाकी दस्तावेज़', text: 'कुछ ज़रूरी दस्तावेज़ अभी बाकी हैं, कृपया सेंटर पर जमा करें।' },
+  { label: 'पेमेंट के कारण रुका', text: 'बकाया पेमेंट के कारण काम रुका है।' },
+  { label: 'तैयार है (Ready)', text: 'आपका कार्ड/प्रमाण पत्र तैयार है, सेंटर से प्राप्त करें।' },
+  { label: 'पूरा हुआ (Completed)', text: 'आपका काम पूरा हो चुका है और डिलीवर कर दिया गया है।' }
+];
+
+const PAYMENT_STATUS_OPTIONS = [
+  'Paid',
+  '50% Advance Pending',
+  'Half Advance Pending',
+  'Payment Due - On Hold',
+  'Unpaid'
+];
+
+const parseRupeeNumber = (val?: string | number): number => {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (!val) return 0;
+  const match = String(val).replace(/,/g, '').match(/\d+(\.\d+)?/);
+  return match ? Number(match[0]) : 0;
+};
+
+const generateTokenCode = () => `AK-${Math.floor(10000 + Math.random() * 90000)}`;
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   siteInfo,
@@ -233,6 +267,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [previewCert, setPreviewCert] = useState<CertificateItem | null>(null);
   const [jobModal, setJobModal] = useState<Partial<WorkJob> | null>(null);
   const [selectedJobInvoice, setSelectedJobInvoice] = useState<WorkJob | null>(null);
+  const [historyModalJob, setHistoryModalJob] = useState<WorkJob | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
     id: string;
     title: string;
@@ -243,7 +278,117 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Filter & Search states
   const [jobSearch, setJobSearch] = useState('');
   const [jobStatusFilter, setJobStatusFilter] = useState<string>('ALL');
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+  const [uploadingCompletedDoc, setUploadingCompletedDoc] = useState(false);
   const [docSearch, setDocSearch] = useState('');
+  const [adminServiceSearch, setAdminServiceSearch] = useState('');
+  const [adminServiceCategory, setAdminServiceCategory] = useState<string>('ALL');
+
+  const createDefaultJobModal = (): Partial<WorkJob> => ({
+    trackingCode: generateTokenCode(),
+    customerName: '',
+    customerMobile: '',
+    customerEmail: '',
+    serviceName: 'Aadhaar / PAN Card Service',
+    status: 'Received',
+    statusNotes: 'आपके दस्तावेज़ प्राप्त हो गए हैं।',
+    estimatedDelivery: '1 - 2 Days',
+    docsTotal: 2,
+    docsReceived: 2,
+    docsPendingNote: '',
+    totalAmount: 100,
+    paidAmount: 100,
+    pendingAmount: 0,
+    paymentStatus: 'Paid',
+    priceTotal: '₹100',
+    amountPaid: '₹100',
+    onHoldReason: '',
+    completedDocFileName: '',
+    completedDocOriginalName: '',
+    completedDocMimeType: '',
+    completedDocFilePath: '',
+    completedDocUploadedAt: '',
+    digitalLockerShieldActive: false,
+    digitalLockerFee: 49,
+    digitalLockerStatus: 'Not Active'
+  });
+
+  const openEditJobModal = (job: WorkJob) => {
+    const totalAmt = job.totalAmount ?? parseRupeeNumber(job.priceTotal);
+    const paidAmt = job.paidAmount ?? parseRupeeNumber(job.amountPaid);
+    const pendingAmt = job.pendingAmount !== undefined ? job.pendingAmount : Math.max(0, totalAmt - paidAmt);
+    const requiredAdvance = totalAmt > 0 ? Math.ceil(totalAmt * 0.5) : 0;
+    const inferredPayStatus =
+      job.paymentStatus ||
+      (totalAmt > 0 && pendingAmt === 0
+        ? 'Paid'
+        : job.status === 'On Hold' && pendingAmt > 0
+        ? 'Payment Due - On Hold'
+        : totalAmt > 0 && paidAmt < requiredAdvance
+        ? '50% Advance Pending'
+        : paidAmt > 0 && pendingAmt > 0
+        ? 'Half Advance Pending'
+        : pendingAmt > 0
+        ? 'Unpaid'
+        : 'Paid');
+    const isShieldActive = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
+
+    setJobModal({
+      ...job,
+      customerEmail: job.customerEmail || '',
+      totalAmount: totalAmt,
+      paidAmount: paidAmt,
+      pendingAmount: pendingAmt,
+      paymentStatus: inferredPayStatus,
+      docsTotal: job.docsTotal ?? 1,
+      docsReceived: job.docsReceived ?? 1,
+      docsPendingNote: job.docsPendingNote || '',
+      onHoldReason: job.onHoldReason || '',
+      digitalLockerShieldActive: isShieldActive,
+      digitalLockerFee: job.digitalLockerFee ?? 49,
+      digitalLockerStatus: isShieldActive ? 'Active Shield' : 'Not Active'
+    });
+  };
+
+  const buildJobShareMessage = (job: WorkJob) => {
+    const totalAmt = job.totalAmount ?? parseRupeeNumber(job.priceTotal);
+    const paidAmt = job.paidAmount ?? parseRupeeNumber(job.amountPaid);
+    const pendingAmt = job.pendingAmount !== undefined ? job.pendingAmount : Math.max(0, totalAmt - paidAmt);
+    const payStatus =
+      job.paymentStatus ||
+      (totalAmt > 0 && pendingAmt === 0 ? 'Paid' : pendingAmt > 0 ? 'Pending' : 'Paid');
+    const docsText =
+      job.docsTotal !== undefined && job.docsTotal > 0
+        ? `\n📄 *दस्तावेज़ प्रगति:* ${job.docsReceived ?? 0}/${job.docsTotal}${
+            job.docsPendingNote ? ` (${job.docsPendingNote})` : ''
+          }`
+        : '';
+    const trackUrl = typeof window !== 'undefined' ? `${window.location.origin}/#track` : 'https://alkhalilcybercentre.com/#track';
+
+    return (
+      `*AL KHALIL CYBER CENTRE*\n` +
+      `नमस्ते *${job.customerName}* जी,\n\n` +
+      `🔖 *टोकन नंबर (Token ID):* ${job.trackingCode}\n` +
+      `📋 *सेवा / काम:* ${job.serviceName}\n` +
+      `📌 *वर्तमान स्थिति:* ${job.status}\n` +
+      `💬 *अपडेट:* ${job.statusNotes}${docsText}\n` +
+      `💰 *पेमेंट विवरण:* कुल ₹${totalAmt.toLocaleString('en-IN')} | जमा ₹${paidAmt.toLocaleString('en-IN')} | *बकाया रकम: ₹${pendingAmt.toLocaleString('en-IN')}* (${payStatus})\n\n` +
+      `🌐 *वेबसाइट पर अपना लाइव स्टेटस देखें:*\n${trackUrl}\n` +
+      `_(स्टेटस देखने के लिए Token ID *${job.trackingCode}* और रजिस्टर्ड मोबाइल नंबर *${job.customerMobile || 'आपका नंबर'}* दर्ज करें)_`
+    );
+  };
+
+  const handleCopyJobMessage = async (job: WorkJob) => {
+    const msg = buildJobShareMessage(job);
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedJobId(job.id);
+      showSuccess(`Token ${job.trackingCode} का Hindi संदेश कॉपी हो गया!`);
+      setTimeout(() => setCopiedJobId((prev) => (prev === job.id ? null : prev)), 2500);
+    } catch {
+      setActionError('Clipboard copy failed. Please use WhatsApp Share directly.');
+    }
+  };
   const [certSearch, setCertSearch] = useState('');
   const [noticeSearch, setNoticeSearch] = useState('');
   const [noticeCategoryFilter, setNoticeCategoryFilter] = useState('ALL');
@@ -1648,7 +1793,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <span>Add Service</span>
                   </button>
                   <button
-                    onClick={() => setJobModal({ status: 'Received', trackingCode: `AK-${Math.floor(10000 + Math.random() * 90000)}` })}
+                    onClick={() => setJobModal(createDefaultJobModal())}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -2641,129 +2786,285 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* =========================================================================
               TAB: SERVICES CATALOG
           ========================================================================= */}
-          {activeTab === 'services' && (
-            <div className="space-y-6 max-w-6xl mx-auto">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl font-black text-white tracking-tight">
-                    Services Catalog Management
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Add new categories, create services, configure required documents and starting rates.
-                  </p>
+          {activeTab === 'services' && (() => {
+            const officialCategories = [
+              'Aadhaar Services',
+              'PAN Card Services',
+              'UP e-District Certificates',
+              'Ration Card Services',
+              'Pension Schemes',
+              'Ayushman & Health Cards',
+              'e-Shram & Labour Cards',
+              'Scholarship & Online Forms',
+              'Birth & Death Certificates',
+              'Passport & Travel Services',
+              'Transport & Driving License',
+              'Farmer & Agriculture Services',
+              'Banking, AEPS & Insurance',
+              'Business & Tax Services',
+              'Voter ID & Identity',
+              'Bills, Recharge & Utility',
+              'Printing, Photo & Media'
+            ];
+            const extraCategories = Array.from(
+              new Set(
+                services
+                  .map((s) => (s.category || '').trim())
+                  .filter((c) => c && !officialCategories.includes(c))
+              )
+            );
+            const allAdminCategories = [...officialCategories, ...extraCategories];
+            const categoryCounts = services.reduce<Record<string, number>>((acc, s) => {
+              const cat = (s.category || '').trim();
+              if (cat) acc[cat] = (acc[cat] || 0) + 1;
+              return acc;
+            }, {});
+            const q = adminServiceSearch.trim().toLowerCase();
+            const filteredAdminServices = services.filter((srv) => {
+              if (adminServiceCategory !== 'ALL' && srv.category !== adminServiceCategory) {
+                return false;
+              }
+              if (!q) return true;
+              const hay = [
+                srv.serviceCode || '',
+                srv.title || '',
+                srv.category || '',
+                srv.subcategory || '',
+                srv.shortDescription || '',
+                srv.fullDescription || '',
+                ...(srv.requiredDocuments || [])
+              ]
+                .join(' ')
+                .toLowerCase();
+              return hay.includes(q);
+            });
+
+            return (
+              <div className="space-y-5 max-w-6xl mx-auto">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-black text-white tracking-tight">
+                      Services Catalog Management
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {services.length} total services across {allAdminCategories.filter((c) => (categoryCounts[c] || 0) > 0).length} categories — filter by category or search by Service Code / English / हिंदी नाम.
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() =>
+                      setServiceModal({
+                        category:
+                          adminServiceCategory !== 'ALL'
+                            ? adminServiceCategory
+                            : 'Aadhaar Services',
+                        serviceCode: '',
+                        title: '',
+                        shortDescription: '',
+                        fullDescription: '',
+                        requiredDocuments: ['Aadhaar Card (आधार कार्ड)'],
+                        estimatedTime: 'Same Day',
+                        priceStartingFrom: '₹50',
+                        isPopular: false,
+                        active: true,
+                        order: services.length + 1,
+                        chargeBreakdown: []
+                      })
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Service</span>
+                  </button>
                 </div>
 
-                <button
-                  onClick={() =>
-                    setServiceModal({
-                      category: 'JAN SEVA / CSC SERVICES',
-                      serviceCode: '',
-                      title: '',
-                      shortDescription: '',
-                      fullDescription: '',
-                      requiredDocuments: ['Aadhaar Card'],
-                      estimatedTime: 'Same Day',
-                      priceStartingFrom: '₹50',
-                      isPopular: true,
-                      active: true,
-                      order: services.length + 1,
-                      chargeBreakdown: []
-                    })
-                  }
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Service</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {services.map((srv) => (
-                  <div
-                    key={srv.id}
-                    className="bg-slate-900 rounded-2xl border border-slate-800 p-5 flex flex-col justify-between space-y-4"
-                  >
-                    <div>
-                      <div className="flex items-start gap-3 mb-2">
-                        <ServiceVisual service={srv} size="sm" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[10px] font-bold text-sky-400 bg-sky-950 px-2 py-0.5 rounded border border-sky-900">
-                                {srv.category}
-                              </span>
-                              {srv.serviceCode && (
-                                <span className="text-[10px] font-mono font-bold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
-                                  {srv.serviceCode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {srv.chargeBreakdown && srv.chargeBreakdown.length > 0 && (
-                                <span className="text-[9px] font-bold text-emerald-300 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-800">
-                                  Breakdown ({srv.chargeBreakdown.length})
-                                </span>
-                              )}
-                              <span className="text-xs font-bold text-emerald-400">
-                                {srv.priceStartingFrom}
-                              </span>
-                            </div>
-                          </div>
-                          <h4 className="text-sm font-bold text-white leading-snug">{srv.title}</h4>
-                        </div>
-                      </div>
-
-                      <p className="text-xs text-slate-400 mt-1 line-clamp-2">{srv.shortDescription}</p>
-
-                      <div className="mt-2 text-[11px] text-slate-500">
-                        Duration: <strong className="text-slate-300">{srv.estimatedTime}</strong>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          srv.active ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-500'
-                        }`}
-                      >
-                        {srv.active ? 'ACTIVE' : 'HIDDEN'}
-                      </span>
-
-                      <div className="flex items-center gap-2">
+                {/* Search & Instant Filter Bar */}
+                <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={adminServiceSearch}
+                        onChange={(e) => setAdminServiceSearch(e.target.value)}
+                        placeholder="Search by Service Code (e.g. AK-AAD-01), English title, or हिंदी नाम..."
+                        className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs placeholder:text-slate-500 focus:border-sky-500 focus:outline-hidden"
+                      />
+                      {adminServiceSearch && (
                         <button
-                          onClick={() =>
-                            setServiceModal({
-                              ...srv,
-                              serviceCode: srv.serviceCode || '',
-                              chargeBreakdown: srv.chargeBreakdown ? [...srv.chargeBreakdown] : []
-                            })
-                          }
-                          className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300"
+                          type="button"
+                          onClick={() => setAdminServiceSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Clear search"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400 shrink-0 px-1">
+                      <span>
+                        Showing <strong className="text-white">{filteredAdminServices.length}</strong> of{' '}
+                        <strong className="text-sky-400">{services.length}</strong>
+                      </span>
+                      {(adminServiceCategory !== 'ALL' || adminServiceSearch.trim() !== '') && (
                         <button
                           type="button"
                           onClick={() => {
-                            setDeleteConfirm({
-                              id: srv.id,
-                              title: srv.title,
-                              subtitle: `${srv.category} • ${srv.priceStartingFrom}`,
-                              type: 'service'
-                            });
+                            setAdminServiceCategory('ALL');
+                            setAdminServiceSearch('');
                           }}
-                          className="p-2 rounded-lg bg-slate-800 hover:bg-rose-900 text-rose-400 cursor-pointer"
-                          title="Delete Service"
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Reset
                         </button>
-                      </div>
+                      )}
                     </div>
                   </div>
-                ))}
+
+                  {/* Horizontal Scrollable Category Filter Tabs */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin">
+                    <button
+                      type="button"
+                      onClick={() => setAdminServiceCategory('ALL')}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        adminServiceCategory === 'ALL'
+                          ? 'bg-sky-600 border-sky-500 text-white shadow-sm'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      All ({services.length})
+                    </button>
+                    {allAdminCategories.map((cat) => {
+                      const count = categoryCounts[cat] || 0;
+                      const isActive = adminServiceCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setAdminServiceCategory(cat)}
+                          className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-sky-600 border-sky-500 text-white shadow-sm'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          {cat} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {filteredAdminServices.length === 0 ? (
+                  <div className="bg-slate-900 rounded-2xl border border-slate-800 p-10 text-center space-y-3">
+                    <Search className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-sm font-bold text-slate-300">
+                      No matching services found
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Try another Service Code (e.g. AK-AAD-01), English keyword, or हिंदी नाम.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminServiceCategory('ALL');
+                        setAdminServiceSearch('');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Show All {services.length} Services
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {filteredAdminServices.map((srv) => (
+                      <div
+                        key={srv.id}
+                        className="bg-slate-900 rounded-2xl border border-slate-800 p-5 flex flex-col justify-between space-y-4"
+                      >
+                        <div>
+                          <div className="flex items-start gap-3 mb-2">
+                            <ServiceVisual service={srv} size="sm" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-bold text-sky-400 bg-sky-950 px-2 py-0.5 rounded border border-sky-900">
+                                    {srv.category}
+                                  </span>
+                                  {srv.serviceCode && (
+                                    <span className="text-[10px] font-mono font-bold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
+                                      {srv.serviceCode}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  {srv.chargeBreakdown && srv.chargeBreakdown.length > 0 && (
+                                    <span className="text-[9px] font-bold text-emerald-300 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-800">
+                                      Breakdown ({srv.chargeBreakdown.length})
+                                    </span>
+                                  )}
+                                  <span className="text-xs font-bold text-emerald-400">
+                                    {srv.priceStartingFrom}
+                                  </span>
+                                </div>
+                              </div>
+                              <h4 className="text-sm font-bold text-white leading-snug">{srv.title}</h4>
+                            </div>
+                          </div>
+
+                          <p className="text-xs text-slate-400 mt-1 line-clamp-2">{srv.shortDescription}</p>
+
+                          <div className="mt-2 text-[11px] text-slate-500">
+                            Duration: <strong className="text-slate-300">{srv.estimatedTime}</strong>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                              srv.active ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {srv.active ? 'ACTIVE' : 'HIDDEN'}
+                          </span>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() =>
+                                setServiceModal({
+                                  ...srv,
+                                  serviceCode: srv.serviceCode || '',
+                                  chargeBreakdown: srv.chargeBreakdown ? [...srv.chargeBreakdown] : []
+                                })
+                              }
+                              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteConfirm({
+                                  id: srv.id,
+                                  title: srv.title,
+                                  subtitle: `${srv.category} • ${srv.priceStartingFrom}`,
+                                  type: 'service'
+                                });
+                              }}
+                              className="p-2 rounded-lg bg-slate-800 hover:bg-rose-900 text-rose-400 cursor-pointer"
+                              title="Delete Service"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* =========================================================================
               TAB: RATE LIST
@@ -2862,24 +3163,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Customer Work Tracking & Orders
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Manage walk-in and online customer jobs, update status and progress remarks live.
+                    Manage walk-in and online customer jobs, documents progress, due payments & Hindi updates.
                   </p>
                 </div>
 
                 <button
-                  onClick={() =>
-                    setJobModal({
-                      trackingCode: `AK-${Math.floor(10000 + Math.random() * 90000)}`,
-                      customerName: '',
-                      customerMobile: '',
-                      serviceName: 'Aadhaar / PAN Card Service',
-                      status: 'Received',
-                      statusNotes: 'Document received and entered into processing queue.',
-                      estimatedDelivery: '1 - 2 Days',
-                      priceTotal: '₹100',
-                      amountPaid: '₹100'
-                    })
-                  }
+                  onClick={() => setJobModal(createDefaultJobModal())}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -2905,7 +3194,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <button
                       key={st}
                       onClick={() => setJobStatusFilter(st)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 cursor-pointer transition-colors ${
                         jobStatusFilter === st
                           ? 'bg-sky-600 text-white'
                           : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
@@ -2917,7 +3206,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* Jobs Table */}
+              {/* Jobs Cards List */}
               <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden divide-y divide-slate-800">
                 {jobs
                   .filter((j) => {
@@ -2926,90 +3215,248 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       jobSearch.trim() === '' ||
                       j.trackingCode.toLowerCase().includes(jobSearch.toLowerCase()) ||
                       j.customerName.toLowerCase().includes(jobSearch.toLowerCase()) ||
-                      j.customerMobile.includes(jobSearch);
+                      (j.customerMobile || '').includes(jobSearch);
                     return matchSt && matchQ;
                   })
-                  .map((job) => (
-                    <div
-                      key={job.id}
-                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-850"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-1 rounded-md bg-sky-950 text-sky-400 font-mono font-bold text-xs border border-sky-800">
-                            {job.trackingCode}
-                          </span>
-                          <strong className="text-white text-sm">{job.customerName}</strong>
-                          {job.customerMobile && (
-                            <span className="text-slate-400 text-xs">({job.customerMobile})</span>
+                  .map((job) => {
+                    const totalAmt = job.totalAmount ?? parseRupeeNumber(job.priceTotal);
+                    const paidAmt = job.paidAmount ?? parseRupeeNumber(job.amountPaid);
+                    const pendingAmt =
+                      job.pendingAmount !== undefined
+                        ? job.pendingAmount
+                        : Math.max(0, totalAmt - paidAmt);
+                    const requiredAdvAmt = totalAmt > 0 ? Math.ceil(totalAmt * 0.5) : 0;
+                    const payStatus =
+                      job.paymentStatus ||
+                      (totalAmt > 0 && pendingAmt === 0
+                        ? 'Paid'
+                        : job.status === 'On Hold' && pendingAmt > 0
+                        ? 'Payment Due - On Hold'
+                        : totalAmt > 0 && paidAmt < requiredAdvAmt
+                        ? '50% Advance Pending'
+                        : paidAmt > 0 && pendingAmt > 0
+                        ? 'Half Advance Pending'
+                        : pendingAmt > 0
+                        ? 'Unpaid'
+                        : 'Paid');
+                    const cleanMobile = (job.customerMobile || '').replace(/\D/g, '').slice(-10);
+                    const waLink = cleanMobile.length >= 10
+                      ? `https://wa.me/91${cleanMobile}?text=${encodeURIComponent(buildJobShareMessage(job))}`
+                      : `https://wa.me/?text=${encodeURIComponent(buildJobShareMessage(job))}`;
+
+                    return (
+                      <div
+                        key={job.id}
+                        className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 hover:bg-slate-850/70 transition-colors"
+                      >
+                        <div className="space-y-2 flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-1 rounded-md bg-sky-950 text-sky-400 font-mono font-bold text-xs border border-sky-800">
+                              {job.trackingCode}
+                            </span>
+                            <strong className="text-white text-sm">{job.customerName}</strong>
+                            {job.customerMobile && (
+                              <span className="text-slate-400 text-xs font-mono">({job.customerMobile})</span>
+                            )}
+                            {job.customerEmail && (
+                              <span className="text-sky-300/90 text-[11px] font-mono bg-sky-950/40 px-2 py-0.5 rounded border border-sky-800/50">
+                                {job.customerEmail}
+                              </span>
+                            )}
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider border ${
+                                job.status === 'Ready'
+                                  ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                                  : job.status === 'Completed'
+                                  ? 'bg-teal-950 text-teal-300 border-teal-800'
+                                  : job.status === 'On Hold'
+                                  ? 'bg-rose-950 text-rose-400 border-rose-800'
+                                  : job.status === 'Received'
+                                  ? 'bg-blue-950 text-blue-300 border-blue-800'
+                                  : 'bg-amber-950 text-amber-400 border-amber-800'
+                              }`}
+                            >
+                              {job.status}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-200 font-semibold">
+                            {job.serviceName}
+                          </p>
+
+                          {/* Documents Progress & Payment Summary Strip */}
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            {job.docsTotal !== undefined && job.docsTotal > 0 && (
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold ${
+                                  (job.docsReceived ?? 0) >= job.docsTotal
+                                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
+                                    : 'bg-amber-950/60 text-amber-300 border-amber-800/70'
+                                }`}
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>
+                                  Docs: {job.docsReceived ?? 0}/{job.docsTotal}
+                                </span>
+                                {job.docsPendingNote && (job.docsReceived ?? 0) < job.docsTotal && (
+                                  <span className="text-[10px] opacity-90 font-normal">
+                                    • {job.docsPendingNote}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 font-mono">
+                              <Wallet className="w-3 h-3 text-indigo-400" />
+                              <span>Total: ₹{totalAmt.toLocaleString('en-IN')}</span>
+                              <span className="text-slate-600">|</span>
+                              <span className="text-emerald-400">Paid: ₹{paidAmt.toLocaleString('en-IN')}</span>
+                              <span className="text-slate-600">|</span>
+                              <span className={pendingAmt > 0 ? 'text-rose-400 font-bold' : 'text-slate-400'}>
+                                Due: ₹{pendingAmt.toLocaleString('en-IN')}
+                              </span>
+                            </span>
+
+                            <span
+                              className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                                payStatus === 'Paid'
+                                  ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/70'
+                                  : payStatus === 'Payment Due - On Hold'
+                                  ? 'bg-rose-950/70 text-rose-300 border-rose-800/70'
+                                  : payStatus === '50% Advance Pending'
+                                  ? 'bg-orange-950/70 text-orange-300 border-orange-700/80'
+                                  : 'bg-amber-950/70 text-amber-300 border-amber-800/70'
+                              }`}
+                            >
+                              {payStatus}
+                            </span>
+
+                            {/* Completed PDF & Digital Locker Shield Status Badges */}
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                job.completedDocOriginalName || job.completedDocFileName
+                                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
+                                  : 'bg-slate-950 text-slate-400 border-slate-800'
+                              }`}
+                            >
+                              <FileCheck className="w-3 h-3" />
+                              <span>
+                                {job.completedDocOriginalName || job.completedDocFileName
+                                  ? 'PDF Uploaded'
+                                  : 'No Final PDF'}
+                              </span>
+                            </span>
+
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
+                                  ? 'bg-indigo-950/70 text-indigo-300 border-indigo-700/70'
+                                  : 'bg-slate-950 text-slate-400 border-slate-800'
+                              }`}
+                            >
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>
+                                {job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
+                                  ? `Digital Locker Shield: Active (₹${job.digitalLockerFee ?? 49})`
+                                  : 'Digital Locker Shield: Not Active'}
+                              </span>
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-slate-400">
+                            Hindi Status Remark: <span className="text-slate-200">{job.statusNotes}</span>
+                          </p>
+                          {job.onHoldReason && (
+                            <p className="text-[11px] text-rose-300 bg-rose-950/40 border border-rose-800/50 px-2.5 py-1 rounded-lg inline-block">
+                              On Hold कारण: {job.onHoldReason}
+                            </p>
                           )}
                         </div>
 
-                        <p className="text-xs text-slate-300 font-medium">
-                          {job.serviceName}
-                        </p>
-
-                        <p className="text-[11px] text-slate-400">
-                          Status Remarks: <span className="text-slate-200">{job.statusNotes}</span>
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-4 self-end lg:self-auto">
-                        <div className="text-right text-xs">
-                          <span
-                            className={`px-2.5 py-1 rounded-full font-bold text-[10px] block ${
-                              job.status === 'Ready'
-                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                                : job.status === 'Completed'
-                                ? 'bg-slate-800 text-slate-400'
-                                : 'bg-amber-950 text-amber-400 border border-amber-800'
-                            }`}
-                          >
-                            {job.status}
-                          </span>
+                        <div className="flex flex-col sm:flex-row xl:flex-col items-start sm:items-center xl:items-end gap-2.5 shrink-0">
                           {job.estimatedDelivery && (
-                            <span className="text-[11px] text-slate-500 mt-1 block">
-                              {job.estimatedDelivery}
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              Est. Delivery: <strong className="text-slate-200">{job.estimatedDelivery}</strong>
                             </span>
                           )}
-                        </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedJobInvoice(job)}
-                            className="p-2 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 border border-emerald-800/80 transition-colors cursor-pointer"
-                            title="View / Print Official Invoice Slip"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setJobModal(job)}
-                            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer transition-colors"
-                            title="Update Status / Edit"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteConfirm({
-                                id: job.id,
-                                title: job.trackingCode,
-                                subtitle: `${job.customerName} • ${job.serviceName}`,
-                                type: 'job'
-                              });
-                            }}
-                            className="p-2 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-400 border border-rose-800/80 hover:border-rose-600 transition-colors cursor-pointer"
-                            title="Delete Work Order"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <a
+                              href={waLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors shadow-xs"
+                              title="Send Hindi Status Update on WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp Share</span>
+                            </a>
+
+                            <button
+                              type="button"
+                              onClick={() => handleCopyJobMessage(job)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-800/80 text-[11px] font-bold transition-colors cursor-pointer"
+                              title="Copy Token & Hindi Status Message"
+                            >
+                              {copiedJobId === job.id ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                  <span className="text-emerald-300">Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy Token</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalJob(job)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                              title="View Status Change History"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              <span>View History</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSelectedJobInvoice(job)}
+                              className="p-2 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 border border-emerald-800/80 transition-colors cursor-pointer"
+                              title="View / Print Official Invoice Slip"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditJobModal(job)}
+                              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer transition-colors"
+                              title="Update Status / Edit"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteConfirm({
+                                  id: job.id,
+                                  title: job.trackingCode,
+                                  subtitle: `${job.customerName} • ${job.serviceName}`,
+                                  type: 'job'
+                                });
+                              }}
+                              className="p-2 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-400 border border-rose-800/80 hover:border-rose-600 transition-colors cursor-pointer"
+                              title="Delete Work Order"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
           )}
@@ -5228,11 +5675,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     type="text"
                     required
+                    list="admin-service-categories"
                     value={serviceModal.category || ''}
                     onChange={(e) => setServiceModal({ ...serviceModal, category: e.target.value })}
-                    placeholder="e.g. JAN SEVA / CSC SERVICES"
+                    placeholder="e.g. Aadhaar Services"
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
                   />
+                  <datalist id="admin-service-categories">
+                    <option value="Aadhaar Services" />
+                    <option value="PAN Card Services" />
+                    <option value="UP e-District Certificates" />
+                    <option value="Ration Card Services" />
+                    <option value="Pension Schemes" />
+                    <option value="Ayushman & Health Cards" />
+                    <option value="e-Shram & Labour Cards" />
+                    <option value="Scholarship & Online Forms" />
+                    <option value="Birth & Death Certificates" />
+                    <option value="Passport & Travel Services" />
+                    <option value="Transport & Driving License" />
+                    <option value="Farmer & Agriculture Services" />
+                    <option value="Banking, AEPS & Insurance" />
+                    <option value="Business & Tax Services" />
+                    <option value="Voter ID & Identity" />
+                    <option value="Bills, Recharge & Utility" />
+                    <option value="Printing, Photo & Media" />
+                  </datalist>
                 </div>
                 <div>
                   <label className="block font-bold text-slate-300 mb-1">
@@ -5359,6 +5826,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <option value="Sliders">Sliders (Photo Resizing)</option>
                       <option value="FileText">FileText (Resume / Bio-Data)</option>
                       <option value="FileCheck">FileCheck (Certificates)</option>
+                      <option value="Globe">Globe (Online Portals & GeM / NRI)</option>
                     </select>
                   </div>
 
@@ -5842,12 +6310,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       ========================================================================= */}
       {jobModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4 my-8">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-white">
-                {jobModal.id ? `Update Work Order (${jobModal.trackingCode})` : 'Create Work Order Token'}
-              </h3>
-              <button onClick={() => setJobModal(null)} className="text-slate-400 hover:text-white">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl space-y-5 my-8 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-xl font-black text-white">
+                  {jobModal.id ? `Edit Work Order (${jobModal.trackingCode})` : '+ Create Work Order Token'}
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Token ID, Documents Progress, Payment Summary & Hindi Status Update
+                </p>
+              </div>
+              <button onClick={() => setJobModal(null)} className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -5856,8 +6329,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  await saveAdminJob(jobModal);
-                  showSuccess('Work order updated successfully.');
+                  const totalNum = Number(jobModal.totalAmount ?? parseRupeeNumber(jobModal.priceTotal)) || 0;
+                  const paidNum = Number(jobModal.paidAmount ?? parseRupeeNumber(jobModal.amountPaid)) || 0;
+                  const pendingNum =
+                    jobModal.pendingAmount !== undefined
+                      ? Math.max(0, Number(jobModal.pendingAmount))
+                      : Math.max(0, totalNum - paidNum);
+
+                  const payload: Partial<WorkJob> = {
+                    ...jobModal,
+                    trackingCode: (jobModal.trackingCode || generateTokenCode()).trim().toUpperCase(),
+                    totalAmount: totalNum,
+                    paidAmount: paidNum,
+                    pendingAmount: pendingNum,
+                    priceTotal: `₹${totalNum.toLocaleString('en-IN')}`,
+                    amountPaid: `₹${paidNum.toLocaleString('en-IN')}`,
+                    docsTotal: jobModal.docsTotal !== undefined ? Number(jobModal.docsTotal) : undefined,
+                    docsReceived: jobModal.docsReceived !== undefined ? Number(jobModal.docsReceived) : undefined
+                  };
+
+                  await saveAdminJob(payload);
+                  showSuccess('Work order token saved successfully.');
                   setJobModal(null);
                   loadAllData();
                 } catch (err: any) {
@@ -5866,35 +6358,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               }}
               className="space-y-4 text-xs"
             >
-              <div className="grid grid-cols-2 gap-3">
+              {/* 1. Token ID & Work Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Tracking Token Code *</label>
-                  <input
-                    type="text"
-                    required
-                    value={jobModal.trackingCode || ''}
-                    onChange={(e) => setJobModal({ ...jobModal, trackingCode: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sky-400 font-mono font-bold text-sm uppercase"
-                  />
+                  <label className="block font-bold text-slate-300 mb-1">Token ID (Auto / Manual Edit) *</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={jobModal.trackingCode || ''}
+                      onChange={(e) => setJobModal({ ...jobModal, trackingCode: e.target.value.toUpperCase() })}
+                      placeholder="AK-12345"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sky-400 font-mono font-bold text-sm uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setJobModal({ ...jobModal, trackingCode: generateTokenCode() })}
+                      className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 shrink-0 cursor-pointer"
+                      title="Auto-Generate New Token ID"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
+
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Status *</label>
+                  <label className="block font-bold text-slate-300 mb-1">Work Status *</label>
                   <select
                     value={jobModal.status || 'Received'}
                     onChange={(e) => setJobModal({ ...jobModal, status: e.target.value as JobStatus })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-bold"
                   >
-                    <option value="Received">Received</option>
-                    <option value="Processing">Processing</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Ready">Ready for Pickup</option>
-                    <option value="Completed">Completed</option>
-                    <option value="On Hold">On Hold</option>
+                    <option value="Received">Received (प्राप्त हुआ)</option>
+                    <option value="Processing">Processing (प्रोसेसिंग में)</option>
+                    <option value="Ready">Ready (तैयार है)</option>
+                    <option value="Completed">Completed (पूरा हुआ)</option>
+                    <option value="On Hold">On Hold (रोका गया)</option>
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* 2. Customer Name, Registered Mobile & Email ID */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-slate-300 mb-1">Customer Full Name *</label>
                   <input
@@ -5902,129 +6407,516 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     required
                     value={jobModal.customerName || ''}
                     onChange={(e) => setJobModal({ ...jobModal, customerName: e.target.value })}
+                    placeholder="ग्राहक का पूरा नाम"
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Customer Mobile</label>
+                  <label className="block font-bold text-slate-300 mb-1">Registered Mobile Number *</label>
                   <input
                     type="tel"
+                    required
                     value={jobModal.customerMobile || ''}
                     onChange={(e) => setJobModal({ ...jobModal, customerMobile: e.target.value })}
+                    placeholder="10-digit Mobile Number"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">
+                    Customer Email ID <span className="text-sky-400 text-[10px] font-normal">(Customer Login लिंक)</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={jobModal.customerEmail || ''}
+                    onChange={(e) => setJobModal({ ...jobModal, customerEmail: e.target.value })}
+                    placeholder="customer@example.com"
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">
-                  Auto-fill from Services Catalog <span className="text-slate-500 font-normal text-[10px]">(Optional)</span>
-                </label>
-                <select
-                  onChange={(e) => {
-                    const srv = services.find((s) => s.id === e.target.value);
-                    if (srv) {
-                      const rows = srv.chargeBreakdown || [];
-                      const gTotal = rows.reduce((s, r) => s + (Number(r.govtFee) || 0), 0);
-                      const cTotal = rows.reduce((s, r) => s + (Number(r.centreCharge) || 0), 0);
-                      const grand = gTotal + cTotal;
+              {/* 3. Service / Work Name (Dropdown + Custom) */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">
+                    Select Service / Work from Catalog <span className="text-slate-500 font-normal text-[10px]">(या नीचे कस्टम लिखें)</span>
+                  </label>
+                  <select
+                    value={jobModal.serviceId || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__CUSTOM__') {
+                        setJobModal({
+                          ...jobModal,
+                          serviceId: '',
+                          serviceCode: ''
+                        });
+                        return;
+                      }
+                      const srv = services.find((s) => s.id === val);
+                      if (srv) {
+                        const rows = srv.chargeBreakdown || [];
+                        const gTotal = rows.reduce((s, r) => s + (Number(r.govtFee) || 0), 0);
+                        const cTotal = rows.reduce((s, r) => s + (Number(r.centreCharge) || 0), 0);
+                        const grand = gTotal + cTotal;
+                        const autoTotal = rows.length > 0 && grand > 0 ? grand : parseRupeeNumber(srv.priceStartingFrom);
+                        const currentPaid = Number(jobModal.paidAmount ?? 0);
 
-                      setJobModal({
-                        ...jobModal,
-                        serviceName: srv.title,
-                        serviceCode: srv.serviceCode || '',
-                        serviceId: srv.id,
-                        govtFee: rows.length > 0 ? gTotal : undefined,
-                        centreCharges: rows.length > 0 ? cTotal : undefined,
-                        chargeBreakdown: rows.length > 0 ? [...rows] : undefined,
-                        priceTotal: rows.length > 0 && grand > 0 ? `₹${grand.toLocaleString('en-IN')}` : srv.priceStartingFrom || jobModal.priceTotal
-                      });
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
-                >
-                  <option value="">-- Choose a service to auto-fill details & breakdown --</option>
-                  {services.filter((s) => s.active).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.serviceCode ? `[${s.serviceCode}] ` : ''}{s.title} ({s.priceStartingFrom || 'Standard'})
-                      {s.chargeBreakdown && s.chargeBreakdown.length > 0 ? ' [With Breakdown]' : ''}
-                    </option>
-                  ))}
-                </select>
+                        setJobModal({
+                          ...jobModal,
+                          serviceName: srv.title,
+                          serviceCode: srv.serviceCode || '',
+                          serviceId: srv.id,
+                          govtFee: rows.length > 0 ? gTotal : undefined,
+                          centreCharges: rows.length > 0 ? cTotal : undefined,
+                          chargeBreakdown: rows.length > 0 ? [...rows] : undefined,
+                          totalAmount: autoTotal || jobModal.totalAmount,
+                          pendingAmount: autoTotal ? Math.max(0, autoTotal - currentPaid) : jobModal.pendingAmount,
+                          priceTotal: autoTotal ? `₹${autoTotal.toLocaleString('en-IN')}` : srv.priceStartingFrom || jobModal.priceTotal
+                        });
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs"
+                  >
+                    <option value="">-- Choose Service to Auto-Fill (or Type Custom Below) --</option>
+                    {services.filter((s) => s.active).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.serviceCode ? `[${s.serviceCode}] ` : ''}{s.title} ({s.priceStartingFrom || 'Standard'})
+                      </option>
+                    ))}
+                    <option value="__CUSTOM__">✍️ Custom / Other Service (नीचे खुद लिखें)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1">Service / Work Name (Editable) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={jobModal.serviceName || ''}
+                    onChange={(e) => setJobModal({ ...jobModal, serviceName: e.target.value })}
+                    placeholder="e.g., PAN Card Correction / Income Certificate / Flex Banner"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-semibold"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">Service / Task Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={jobModal.serviceName || ''}
-                  onChange={(e) => setJobModal({ ...jobModal, serviceName: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm"
-                />
-              </div>
+              {/* 4. Documents Progress */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-black text-indigo-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    Documents Progress (दस्तावेज़ विवरण)
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono font-bold text-[11px]">
+                    {jobModal.docsReceived ?? 0} / {jobModal.docsTotal ?? 0} Received
+                  </span>
+                </div>
 
-              {/* Breakdown Preview if available */}
-              {(jobModal.govtFee !== undefined || (jobModal.chargeBreakdown && jobModal.chargeBreakdown.length > 0)) && (
-                <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-slate-400">Government Fee:</span>
-                    <span className="text-blue-300 font-mono">₹{Number(jobModal.govtFee || 0).toLocaleString('en-IN')}</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Received Docs</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={jobModal.docsReceived ?? 0}
+                      onChange={(e) => setJobModal({ ...jobModal, docsReceived: Math.max(0, Number(e.target.value)) })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-bold"
+                    />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-slate-400">Centre Charges:</span>
-                    <span className="text-indigo-300 font-mono">₹{Number(jobModal.centreCharges || 0).toLocaleString('en-IN')}</span>
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Total Required Docs</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={jobModal.docsTotal ?? 0}
+                      onChange={(e) => setJobModal({ ...jobModal, docsTotal: Math.max(0, Number(e.target.value)) })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-bold"
+                    />
                   </div>
-                  <div className="flex items-center justify-between text-xs font-black border-t border-slate-800 pt-1 text-white">
-                    <span>Total Bill:</span>
-                    <span className="text-emerald-400 font-mono">{jobModal.priceTotal}</span>
+                  <div className="col-span-2">
+                    <label className="block font-bold text-slate-400 mb-1">कौन से दस्तावेज़ बाकी हैं? (Pending Docs Note)</label>
+                    <input
+                      type="text"
+                      value={jobModal.docsPendingNote || ''}
+                      onChange={(e) => setJobModal({ ...jobModal, docsPendingNote: e.target.value })}
+                      placeholder="जैसे: आधार की कॉपी और 1 फोटो बाकी है (या सभी पूर्ण)"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                    />
                   </div>
                 </div>
-              )}
+              </div>
 
-              <div>
-                <label className="block font-bold text-slate-300 mb-1">Status Remarks (Visible to Customer) *</label>
+              {/* 5. Payment Details */}
+              {(() => {
+                const totalVal = Math.max(0, Number(jobModal.totalAmount ?? 0));
+                const paidVal = Math.max(0, Number(jobModal.paidAmount ?? 0));
+                const requiredAdvance50 = totalVal > 0 ? Math.ceil(totalVal * 0.5) : 0;
+                const advanceShortfall = Math.max(0, requiredAdvance50 - paidVal);
+                const isBelow50Advance = totalVal > 0 && paidVal < requiredAdvance50;
+
+                return (
+                  <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-black text-emerald-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                        <Wallet className="w-3.5 h-3.5" />
+                        Payment Details (पेमेंट विवरण)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-950/80 text-indigo-200 border border-indigo-800/70">
+                          Required 50% Advance:{' '}
+                          <strong className="text-white">₹{requiredAdvance50.toLocaleString('en-IN')}</strong>
+                        </span>
+                        <span className="text-slate-400">
+                          Due: <strong className="text-rose-400">₹{Number(jobModal.pendingAmount ?? 0).toLocaleString('en-IN')}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-400 mb-1">Total Amount (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={jobModal.totalAmount ?? 0}
+                          onChange={(e) => {
+                            const total = Math.max(0, Number(e.target.value));
+                            const paid = Number(jobModal.paidAmount ?? 0);
+                            const pending = Math.max(0, total - paid);
+                            const reqAdv = total > 0 ? Math.ceil(total * 0.5) : 0;
+                            setJobModal({
+                              ...jobModal,
+                              totalAmount: total,
+                              pendingAmount: pending,
+                              priceTotal: `₹${total.toLocaleString('en-IN')}`,
+                              paymentStatus:
+                                pending === 0 && total > 0
+                                  ? 'Paid'
+                                  : total > 0 && paid < reqAdv
+                                  ? '50% Advance Pending'
+                                  : paid > 0
+                                  ? 'Half Advance Pending'
+                                  : jobModal.paymentStatus
+                            });
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-400 mb-1">Paid Amount (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={jobModal.paidAmount ?? 0}
+                          onChange={(e) => {
+                            const paid = Math.max(0, Number(e.target.value));
+                            const total = Number(jobModal.totalAmount ?? 0);
+                            const pending = Math.max(0, total - paid);
+                            const reqAdv = total > 0 ? Math.ceil(total * 0.5) : 0;
+                            setJobModal({
+                              ...jobModal,
+                              paidAmount: paid,
+                              pendingAmount: pending,
+                              amountPaid: `₹${paid.toLocaleString('en-IN')}`,
+                              paymentStatus:
+                                pending === 0 && total > 0
+                                  ? 'Paid'
+                                  : total > 0 && paid < reqAdv
+                                  ? '50% Advance Pending'
+                                  : paid > 0
+                                  ? 'Half Advance Pending'
+                                  : 'Unpaid'
+                            });
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-emerald-400 font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-400 mb-1">Pending / Due (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={jobModal.pendingAmount ?? 0}
+                          onChange={(e) => setJobModal({ ...jobModal, pendingAmount: Math.max(0, Number(e.target.value)) })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-rose-400 font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-400 mb-1">Payment Status</label>
+                        <select
+                          value={jobModal.paymentStatus || 'Paid'}
+                          onChange={(e) => setJobModal({ ...jobModal, paymentStatus: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                        >
+                          {PAYMENT_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* 50% Advance Payment Rule Warning / Status */}
+                    {isBelow50Advance ? (
+                      <div className="p-2.5 rounded-xl bg-amber-950/60 border border-amber-700/80 text-amber-200 text-[11px] flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <div className="leading-relaxed">
+                          <strong className="text-amber-300">50% Advance Payment Rule:</strong> काम आगे बढ़ाने के लिए कम से कम{' '}
+                          <strong className="text-white">50% (₹{requiredAdvance50.toLocaleString('en-IN')})</strong> पेमेंट अनिवार्य है।
+                          अभी जमा राशि 50% से कम है (<strong className="text-rose-300">₹{advanceShortfall.toLocaleString('en-IN')} एडवांस बाकी</strong>)।
+                        </div>
+                      </div>
+                    ) : totalVal > 0 && (jobModal.pendingAmount ?? 0) > 0 ? (
+                      <div className="px-3 py-2 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-emerald-300 text-[11px] flex items-center gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>50% Advance Payment Rule पूरा है (कम से कम ₹{requiredAdvance50.toLocaleString('en-IN')} प्राप्त)।</span>
+                      </div>
+                    ) : null}
+
+                    {(jobModal.status === 'On Hold' || jobModal.paymentStatus === 'Payment Due - On Hold') && (
+                      <div>
+                        <label className="block font-bold text-rose-300 mb-1">
+                          On Hold Reason (काम रुकने का साफ कारण — ग्राहक को दिखेगा)
+                        </label>
+                        <input
+                          type="text"
+                          value={jobModal.onHoldReason || ''}
+                          onChange={(e) => setJobModal({ ...jobModal, onHoldReason: e.target.value })}
+                          placeholder="जैसे: बकाया पेमेंट ₹500 जमा न होने के कारण काम रोका गया है"
+                          className="w-full px-3 py-2 rounded-xl bg-rose-950/30 border border-rose-700/70 text-rose-100 placeholder:text-rose-300/50"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 6. Simple Hindi Status Remark (Quick Select + Custom Text) */}
+              <div className="space-y-2">
+                <label className="block font-bold text-slate-300">
+                  Simple Hindi Status Remark (ग्राहक को दिखने वाला स्टेटस संदेश) *
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {HINDI_STATUS_PRESETS.map((preset) => {
+                    const isActive = jobModal.statusNotes === preset.text;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setJobModal({ ...jobModal, statusNotes: preset.text })}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-indigo-600 text-white border-indigo-400'
+                            : 'bg-slate-950 text-slate-300 border-slate-700 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <textarea
                   rows={2}
                   required
                   value={jobModal.statusNotes || ''}
                   onChange={(e) => setJobModal({ ...jobModal, statusNotes: e.target.value })}
-                  placeholder="e.g., PVC card printed. Ready for pickup at counter."
+                  placeholder="अपना कस्टम हिंदी या अंग्रेजी संदेश यहाँ लिखें..."
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">Est. Delivery</label>
-                  <input
-                    type="text"
-                    value={jobModal.estimatedDelivery || ''}
-                    onChange={(e) => setJobModal({ ...jobModal, estimatedDelivery: e.target.value })}
-                    placeholder="e.g. Today 5 PM"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                  />
+              {/* 7. Completed Document Upload & Digital Document Locker Shield */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-black text-sky-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    Digital Document Locker & Re-Print Shield (डिजिटल कागज़ सुरक्षा पास)
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                      jobModal.digitalLockerShieldActive || jobModal.digitalLockerStatus === 'Active Shield'
+                        ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/70'
+                        : 'bg-slate-900 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {jobModal.digitalLockerShieldActive || jobModal.digitalLockerStatus === 'Active Shield'
+                      ? 'Active Shield'
+                      : 'Not Active'}
+                  </span>
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">Total Bill</label>
-                  <input
-                    type="text"
-                    value={jobModal.priceTotal || ''}
-                    onChange={(e) => setJobModal({ ...jobModal, priceTotal: e.target.value })}
-                    placeholder="₹150"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                  />
+
+                {/* Upload Completed Document (PDF / Image) */}
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
+                      <UploadCloud className="w-4 h-4 text-sky-400" />
+                      <span>Upload Completed Document (PDF / Image)</span>
+                    </label>
+                    {jobModal.completedDocOriginalName && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setJobModal({
+                            ...jobModal,
+                            completedDocFileName: '',
+                            completedDocOriginalName: '',
+                            completedDocMimeType: '',
+                            completedDocFilePath: '',
+                            completedDocUploadedAt: ''
+                          })
+                        }
+                        className="text-[10px] text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                      >
+                        Remove File
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
+                      disabled={uploadingCompletedDoc}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingCompletedDoc(true);
+                        try {
+                          const uploaded = await uploadAdminCompletedDoc(file);
+                          setJobModal((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  completedDocFileName: uploaded.fileName,
+                                  completedDocOriginalName: uploaded.originalName,
+                                  completedDocMimeType: uploaded.mimeType,
+                                  completedDocFilePath: uploaded.filePath,
+                                  completedDocUploadedAt: uploaded.uploadedAt
+                                }
+                              : prev
+                          );
+                          showSuccess(`Completed document "${uploaded.originalName}" uploaded.`);
+                        } catch (err: any) {
+                          setActionError(err.message || 'Failed to upload completed document');
+                        } finally {
+                          setUploadingCompletedDoc(false);
+                        }
+                      }}
+                      className="text-[11px] text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-sky-600 file:text-white hover:file:bg-sky-500 cursor-pointer"
+                    />
+                    {uploadingCompletedDoc && (
+                      <span className="inline-flex items-center gap-1.5 text-sky-400 text-[11px] font-bold">
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading...
+                      </span>
+                    )}
+                  </div>
+
+                  {jobModal.completedDocOriginalName && (
+                    <div className="flex items-center gap-2 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-800/60 px-2.5 py-1.5 rounded-lg">
+                      <FileCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate font-semibold">Attached: {jobModal.completedDocOriginalName}</span>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">Paid Status</label>
-                  <input
-                    type="text"
-                    value={jobModal.amountPaid || ''}
-                    onChange={(e) => setJobModal({ ...jobModal, amountPaid: e.target.value })}
-                    placeholder="Full Paid / ₹50 Adv"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                  />
+
+                {/* Digital Document Locker & Re-Print Shield Toggle, Fee & Validity Status */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Locker Shield Validity Status</label>
+                    <select
+                      value={
+                        jobModal.digitalLockerShieldActive || jobModal.digitalLockerStatus === 'Active Shield'
+                          ? 'Active Shield'
+                          : 'Not Active'
+                      }
+                      onChange={(e) => {
+                        const isActive = e.target.value === 'Active Shield';
+                        setJobModal({
+                          ...jobModal,
+                          digitalLockerShieldActive: isActive,
+                          digitalLockerStatus: isActive ? 'Active Shield' : 'Not Active'
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
+                    >
+                      <option value="Not Active">Not Active</option>
+                      <option value="Active Shield">Active Shield (सक्रिय)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-400 mb-1">Protection Fee (₹ / Year)</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        value={jobModal.digitalLockerFee ?? 49}
+                        onChange={(e) =>
+                          setJobModal({ ...jobModal, digitalLockerFee: Math.max(0, Number(e.target.value)) })
+                        }
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setJobModal({ ...jobModal, digitalLockerFee: 49 })}
+                        className={`px-2 py-2 rounded-xl text-[10px] font-bold border cursor-pointer ${
+                          (jobModal.digitalLockerFee ?? 49) === 49
+                            ? 'bg-indigo-600 text-white border-indigo-400'
+                            : 'bg-slate-900 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        ₹49
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setJobModal({ ...jobModal, digitalLockerFee: 99 })}
+                        className={`px-2 py-2 rounded-xl text-[10px] font-bold border cursor-pointer ${
+                          jobModal.digitalLockerFee === 99
+                            ? 'bg-indigo-600 text-white border-indigo-400'
+                            : 'bg-slate-900 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        ₹99
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center">
+                    <label className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(
+                          jobModal.digitalLockerShieldActive || jobModal.digitalLockerStatus === 'Active Shield'
+                        )}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setJobModal({
+                            ...jobModal,
+                            digitalLockerShieldActive: checked,
+                            digitalLockerStatus: checked ? 'Active Shield' : 'Not Active'
+                          });
+                        }}
+                        className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                      />
+                      <span className="text-[11px] font-bold text-slate-200">
+                        Enable Re-Print Shield
+                      </span>
+                    </label>
+                  </div>
                 </div>
+              </div>
+
+              {/* 8. Est. Delivery */}
+              <div>
+                <label className="block font-bold text-slate-300 mb-1">Estimated Delivery / Pickup Time</label>
+                <input
+                  type="text"
+                  value={jobModal.estimatedDelivery || ''}
+                  onChange={(e) => setJobModal({ ...jobModal, estimatedDelivery: e.target.value })}
+                  placeholder="e.g., Today 5:00 PM / Ready for Pickup"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                />
               </div>
 
               <div className="flex items-center gap-3 pt-2">
@@ -6049,7 +6941,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="submit"
                   className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md cursor-pointer transition-colors"
                 >
-                  Save Work Order
+                  Save Work Order Token
                 </button>
               </div>
             </form>
@@ -6239,6 +7131,130 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <MessageCircle className="w-4 h-4" />
                 <span>Send on WhatsApp</span>
               </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODALS: WORK ORDER STATUS HISTORY LOGS
+      ========================================================================= */}
+      {historyModalJob && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <History className="w-5 h-5 text-amber-400" />
+                  <h3 className="text-lg font-black text-white">Status History Log</h3>
+                  <span className="px-2 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800/80 font-mono text-[11px] font-bold">
+                    {historyModalJob.trackingCode}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  <strong className="text-slate-200">{historyModalJob.customerName}</strong> • {historyModalJob.serviceName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModalJob(null)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const rawHistory =
+                historyModalJob.statusHistory && historyModalJob.statusHistory.length > 0
+                  ? historyModalJob.statusHistory
+                  : [
+                      {
+                        status: historyModalJob.status,
+                        timestamp: historyModalJob.updatedAt || historyModalJob.createdAt,
+                        note: historyModalJob.statusNotes
+                      }
+                    ];
+              const orderedHistory = [...rawHistory].sort(
+                (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+              );
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 font-bold uppercase tracking-wider">
+                    <span>Total Changes Logged: {orderedHistory.length}</span>
+                    <span>Newest First</span>
+                  </div>
+
+                  <div className="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-800">
+                    {orderedHistory.map((entry, idx) => {
+                      const isLatest = idx === 0;
+                      const formattedTime = new Date(entry.timestamp).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                      });
+
+                      return (
+                        <div key={`${entry.status}-${entry.timestamp}-${idx}`} className="relative">
+                          <span
+                            className={`absolute -left-[18px] top-2 w-3 h-3 rounded-full border-2 border-slate-900 ${
+                              isLatest ? 'bg-amber-400 ring-4 ring-amber-400/20' : 'bg-indigo-500'
+                            }`}
+                          />
+                          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                                    entry.status === 'Ready'
+                                      ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                                      : entry.status === 'Completed'
+                                      ? 'bg-teal-950 text-teal-300 border-teal-800'
+                                      : entry.status === 'On Hold'
+                                      ? 'bg-rose-950 text-rose-400 border-rose-800'
+                                      : entry.status === 'Received'
+                                      ? 'bg-blue-950 text-blue-300 border-blue-800'
+                                      : 'bg-amber-950 text-amber-400 border-amber-800'
+                                  }`}
+                                >
+                                  {entry.status}
+                                </span>
+                                {isLatest && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-800/60 text-[9px] font-black uppercase">
+                                    Current
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-slate-500" />
+                                {formattedTime}
+                              </span>
+                            </div>
+                            {entry.note && (
+                              <p className="text-xs text-slate-300 leading-relaxed">{entry.note}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span>Created: {new Date(historyModalJob.createdAt).toLocaleString('en-IN')}</span>
+              <button
+                type="button"
+                onClick={() => setHistoryModalJob(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

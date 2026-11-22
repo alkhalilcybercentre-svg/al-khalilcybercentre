@@ -11,6 +11,7 @@ import {
   UPLOADS_DIR,
   BANNER_UPLOADS_DIR,
   DOCS_UPLOADS_DIR,
+  COMPLETED_DOCS_DIR,
   CERTIFICATES_UPLOADS_DIR,
   BRANDING_UPLOADS_DIR
 } from './server/db.ts';
@@ -69,6 +70,63 @@ function saveAdminSessions(map: Map<string, { createdAt: number; expiresAt: numb
 }
 
 const adminSessions = loadAdminSessions();
+
+// Persistent Customer Portal Sessions Map (token -> session info)
+interface CustomerSessionData {
+  mobile: string;
+  tokenNumber: string;
+  email?: string;
+  customerName: string;
+  createdAt: number;
+  expiresAt: number;
+}
+const CUSTOMER_SESSIONS_FILE = path.join(DATA_DIR, 'customer_sessions.json');
+const CUSTOMER_SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+function loadCustomerSessions(): Map<string, CustomerSessionData> {
+  const map = new Map<string, CustomerSessionData>();
+  try {
+    if (fs.existsSync(CUSTOMER_SESSIONS_FILE)) {
+      const raw = fs.readFileSync(CUSTOMER_SESSIONS_FILE, 'utf-8');
+      const data = JSON.parse(raw);
+      const now = Date.now();
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          if (item && item.token && item.mobile && item.expiresAt > now) {
+            map.set(item.token, {
+              mobile: item.mobile,
+              tokenNumber: item.tokenNumber || '',
+              email: item.email || '',
+              customerName: item.customerName || 'Customer',
+              createdAt: item.createdAt || now,
+              expiresAt: item.expiresAt
+            });
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not read customer_sessions.json, starting fresh', err);
+  }
+  return map;
+}
+
+function saveCustomerSessions(map: Map<string, CustomerSessionData>) {
+  try {
+    const list: Array<CustomerSessionData & { token: string }> = [];
+    const now = Date.now();
+    for (const [token, s] of map.entries()) {
+      if (s.expiresAt > now) {
+        list.push({ token, ...s });
+      }
+    }
+    fs.writeFileSync(CUSTOMER_SESSIONS_FILE, JSON.stringify(list, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Could not save customer_sessions.json', err);
+  }
+}
+
+const customerSessions = loadCustomerSessions();
 
 // Challenge nonces for Biometric authentication (Mantra MFS110)
 // Valid for 2 minutes, single use
@@ -188,6 +246,23 @@ const uploadCert = multer({
   fileFilter: fileFilterDocs
 });
 
+const completedDocsStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, COMPLETED_DOCS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const safeName = `completed-${Date.now()}-${Math.random().toString(36).substring(2, 9)}${ext}`;
+    cb(null, safeName);
+  }
+});
+
+const uploadCompletedDoc = multer({
+  storage: completedDocsStorage,
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB
+  fileFilter: fileFilterDocs
+});
+
 const uploadBranding = multer({
   storage: brandingStorage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
@@ -222,6 +297,36 @@ export const requireAdminAuth = (req: Request, res: Response, next: NextFunction
 
   // Extend session
   session.expiresAt = Date.now() + SESSION_DURATION_MS;
+  next();
+};
+
+// Customer Portal Session Middleware (Authorization: Bearer <customerToken>)
+interface CustomerAuthedRequest extends Request {
+  customerSession?: CustomerSessionData;
+}
+
+const requireCustomerAuth = (req: CustomerAuthedRequest, res: Response, next: NextFunction) => {
+  const authHeader = req.headers.authorization;
+  let token = '';
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7).trim();
+  }
+
+  if (!token) {
+    return res.status(401).json({ success: false, error: 'कृपया पहले Customer Portal में लॉगिन करें।' });
+  }
+
+  const session = customerSessions.get(token);
+  if (!session || session.expiresAt < Date.now()) {
+    if (session) {
+      customerSessions.delete(token);
+      saveCustomerSessions(customerSessions);
+    }
+    return res.status(401).json({ success: false, error: 'सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।' });
+  }
+
+  session.expiresAt = Date.now() + CUSTOMER_SESSION_DURATION_MS;
+  req.customerSession = session;
   next();
 };
 
@@ -570,38 +675,335 @@ async function startServer() {
     }
   });
 
-  // Track Work by Token / Tracking ID
-  app.get('/api/track/:token', (req, res) => {
+  // Helper to sanitize work order for public customer tracking response
+  const sanitizeTrackedJob = (job: ReturnType<typeof db.findJobByCode>) => {
+    if (!job) return null;
+    const parseNum = (str?: string): number | undefined => {
+      if (!str) return undefined;
+      const cleaned = str.replace(/,/g, '').match(/\d+(\.\d+)?/);
+      return cleaned ? Number(cleaned[0]) : undefined;
+    };
+    const totalAmt = job.totalAmount ?? parseNum(job.priceTotal);
+    const paidAmt = job.paidAmount ?? parseNum(job.amountPaid);
+    const pendingAmt =
+      job.pendingAmount !== undefined
+        ? job.pendingAmount
+        : totalAmt !== undefined && paidAmt !== undefined
+        ? Math.max(0, totalAmt - paidAmt)
+        : undefined;
+
+    return {
+      trackingCode: job.trackingCode,
+      customerName: job.customerName,
+      serviceName: job.serviceName,
+      serviceCode: job.serviceCode,
+      status: job.status,
+      statusNotes: job.statusNotes,
+      estimatedDelivery: job.estimatedDelivery,
+      priceTotal: job.priceTotal,
+      amountPaid: job.amountPaid,
+      docsTotal: job.docsTotal,
+      docsReceived: job.docsReceived,
+      docsPendingNote: job.docsPendingNote,
+      totalAmount: totalAmt,
+      paidAmount: paidAmt,
+      pendingAmount: pendingAmt,
+      paymentStatus: job.paymentStatus,
+      onHoldReason: job.onHoldReason,
+      govtFee: job.govtFee,
+      centreCharges: job.centreCharges,
+      chargeBreakdown: job.chargeBreakdown,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt
+    };
+  };
+
+  // Track Work by Token ID + Registered Mobile Number (Secure POST)
+  app.post('/api/track', (req, res) => {
     try {
-      const token = req.params.token;
+      const token = String(req.body?.token || '').trim();
+      const mobile = String(req.body?.mobile || '').trim();
+      const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+
       if (!token) {
-        return res.status(400).json({ error: 'Please enter a valid Tracking ID' });
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया अपना Tracking Token ID दर्ज करें (जैसे: AK-59124)।'
+        });
       }
-      const job = db.findJobByCode(token);
+      if (cleanMobile.length < 10) {
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया अपना 10 अंकों का रजिस्टर्ड मोबाइल नंबर दर्ज करें।'
+        });
+      }
+
+      const job = db.findJobByCodeAndMobile(token, cleanMobile);
       if (!job) {
         return res.status(404).json({
           success: false,
-          error: `No work order found matching tracking token "${token}". Please check the ID or contact AL KHALIL CYBER CENTRE at 9259837361.`
+          error: `Token "${token.toUpperCase()}" और इस मोबाइल नंबर से कोई रिकॉर्ड नहीं मिला। कृपया सही Token ID और रजिस्टर्ड मोबाइल नंबर जांचें या 9259837361 पर संपर्क करें।`
         });
       }
-      // Return public sanitized job data
+
       res.json({
         success: true,
-        data: {
-          trackingCode: job.trackingCode,
-          customerName: job.customerName,
-          serviceName: job.serviceName,
-          status: job.status,
-          statusNotes: job.statusNotes,
-          estimatedDelivery: job.estimatedDelivery,
-          priceTotal: job.priceTotal,
-          amountPaid: job.amountPaid,
-          createdAt: job.createdAt,
-          updatedAt: job.updatedAt
-        }
+        data: sanitizeTrackedJob(job)
+      });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Track Work by Token / Tracking ID (Requires matching mobile query param for customer privacy)
+  app.get('/api/track/:token', (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const mobile = String(req.query.mobile || '').trim();
+      const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+
+      if (!token) {
+        return res.status(400).json({ error: 'Please enter a valid Tracking ID' });
+      }
+      if (cleanMobile.length < 10) {
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया सुरक्षा के लिए अपना 10 अंकों का रजिस्टर्ड मोबाइल नंबर भी दर्ज करें।'
+        });
+      }
+
+      const job = db.findJobByCodeAndMobile(token, cleanMobile);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: `Token "${token.toUpperCase()}" और इस मोबाइल नंबर से कोई रिकॉर्ड नहीं मिला। कृपया सही Token ID और रजिस्टर्ड मोबाइल नंबर जांचें या AL KHALIL CYBER CENTRE से 9259837361 पर संपर्क करें।`
+        });
+      }
+
+      res.json({
+        success: true,
+        data: sanitizeTrackedJob(job)
       });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
+    }
+  });
+
+  // ==========================================
+  // CUSTOMER PORTAL AUTH & DIGITAL LOCKER API
+  // ==========================================
+  const COMPLETED_DOCS_BASE = path.resolve(COMPLETED_DOCS_DIR);
+
+  const isCompletedDocPresent = (filePath?: string): string | null => {
+    if (!filePath) return null;
+    const resolved = path.resolve(filePath);
+    if (!resolved.startsWith(COMPLETED_DOCS_BASE + path.sep)) return null;
+    if (!fs.existsSync(resolved)) return null;
+    return resolved;
+  };
+
+  const buildCustomerPortalPayload = (
+    mobile: string,
+    tokenNumber = '',
+    fallbackName = 'Customer',
+    fallbackEmail = ''
+  ) => {
+    const matchedJobs = db.findJobsByMobile(mobile);
+    let totalAmount = 0;
+    let totalPaid = 0;
+    let totalDue = 0;
+    let activeShieldCount = 0;
+    let readyDocsCount = 0;
+
+    const sanitizedJobs = matchedJobs.map((job) => {
+      const base = sanitizeTrackedJob(job);
+      const tAmt = Number(base.totalAmount || 0);
+      const pAmt = Number(base.paidAmount || 0);
+      const dAmt = Number(base.pendingAmount || 0);
+
+      totalAmount += tAmt;
+      totalPaid += pAmt;
+      totalDue += dAmt;
+
+      const shieldActive = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
+      const docAvailable = Boolean(isCompletedDocPresent(job.completedDocFilePath));
+
+      if (shieldActive) activeShieldCount += 1;
+      if (docAvailable) readyDocsCount += 1;
+
+      return {
+        ...base,
+        id: job.id,
+        customerEmail: job.customerEmail || fallbackEmail || '',
+        completedDocOriginalName: job.completedDocOriginalName || '',
+        completedDocMimeType: job.completedDocMimeType || '',
+        completedDocUploadedAt: job.completedDocUploadedAt || '',
+        completedDocAvailable: docAvailable,
+        digitalLockerShieldActive: shieldActive,
+        digitalLockerFee: job.digitalLockerFee ?? 49,
+        digitalLockerStatus: shieldActive ? ('Active Shield' as const) : ('Not Active' as const)
+      };
+    });
+
+    const resolvedName = matchedJobs[0]?.customerName || fallbackName;
+    const resolvedEmail = matchedJobs.find((j) => j.customerEmail)?.customerEmail || fallbackEmail || '';
+
+    return {
+      customer: {
+        name: resolvedName,
+        email: resolvedEmail || undefined,
+        mobile,
+        tokenNumber: tokenNumber || matchedJobs[0]?.trackingCode || ''
+      },
+      summary: {
+        totalAmount,
+        totalPaid,
+        totalDue,
+        activeShieldCount,
+        readyDocsCount
+      },
+      jobs: sanitizedJobs
+    };
+  };
+
+  // Customer Login (Registered 10-digit Mobile Number + Token Number Verification)
+  app.post('/api/customer/login', (req, res) => {
+    try {
+      const mobile = String(req.body?.mobile || '').replace(/\D/g, '').slice(-10);
+      const tokenNumber = String(req.body?.tokenNumber || req.body?.token || '').trim().toUpperCase();
+
+      if (mobile.length < 10) {
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया सेंटर पर रजिस्टर्ड 10 अंकों का मोबाइल नंबर दर्ज करें।'
+        });
+      }
+
+      if (!tokenNumber) {
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया अपना टोकन नंबर (जैसे AK-58229) दर्ज करें।'
+        });
+      }
+
+      const verifiedJob = db.findJobByCodeAndMobile(tokenNumber, mobile);
+      if (!verifiedJob) {
+        return res.status(404).json({
+          success: false,
+          error: 'इस मोबाइल नंबर और टोकन नंबर से कोई वर्क ऑर्डर रिकॉर्ड नहीं मिला। कृपया सही विवरण जांचें या सेंटर से संपर्क करें।'
+        });
+      }
+
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      const now = Date.now();
+      customerSessions.set(sessionToken, {
+        mobile,
+        tokenNumber: verifiedJob.trackingCode,
+        email: verifiedJob.customerEmail || '',
+        customerName: verifiedJob.customerName || 'Customer',
+        createdAt: now,
+        expiresAt: now + CUSTOMER_SESSION_DURATION_MS
+      });
+      saveCustomerSessions(customerSessions);
+
+      const portalData = buildCustomerPortalPayload(
+        mobile,
+        verifiedJob.trackingCode,
+        verifiedJob.customerName,
+        verifiedJob.customerEmail
+      );
+      res.json({
+        success: true,
+        token: sessionToken,
+        data: portalData
+      });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.post('/api/customer/logout', (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.substring(7).trim();
+      if (customerSessions.delete(token)) {
+        saveCustomerSessions(customerSessions);
+      }
+    }
+    res.json({ success: true });
+  });
+
+  app.get('/api/customer/portal-data', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
+    try {
+      const session = req.customerSession!;
+      const portalData = buildCustomerPortalPayload(
+        session.mobile,
+        session.tokenNumber,
+        session.customerName,
+        session.email
+      );
+      res.json({ success: true, data: portalData });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Protected Completed Document Download (Enforces Ownership + Active Locker Shield + ₹0 Due)
+  app.get('/api/customer/download-doc/:jobId', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
+    try {
+      const session = req.customerSession!;
+      const job = db.getJobById(req.params.jobId);
+      if (!job) {
+        return res.status(404).json({ success: false, error: 'Work order record not found.' });
+      }
+
+      // Verify strict customer ownership by verified registered mobile number
+      const jobMobile = (job.customerMobile || '').replace(/\D/g, '').slice(-10);
+      if (jobMobile !== session.mobile) {
+        return res.status(403).json({
+          success: false,
+          error: 'इस दस्तावेज़ को एक्सेस करने की अनुमति नहीं है।'
+        });
+      }
+
+      // Enforce Digital Document Locker Shield requirement
+      const shieldActive = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
+      if (!shieldActive) {
+        return res.status(403).json({
+          success: false,
+          error: 'डिजिटल कागज़ सुरक्षा पास सक्रिय नहीं है। कृपया ₹49/वर्ष पास सक्रिय करवाएं।'
+        });
+      }
+
+      // Enforce Smart Udhar Lock Rule (Due must be ₹0)
+      const sanitized = sanitizeTrackedJob(job);
+      const pendingDue = Number(sanitized.pendingAmount || 0);
+      if (pendingDue > 0) {
+        return res.status(403).json({
+          success: false,
+          error: `आपका ₹${pendingDue.toLocaleString('en-IN')} उधार बकाया है। कृपया बकाया जमा करें, जिसके तुरंत बाद आप अपना कागज़ डाउनलोड कर सकेंगे।`
+        });
+      }
+
+      const safePath = isCompletedDocPresent(job.completedDocFilePath);
+      if (!safePath) {
+        return res.status(404).json({
+          success: false,
+          error: 'अभी आपका फाइनल दस्तावेज़ (PDF/Image) अपलोड नहीं हुआ है।'
+        });
+      }
+
+      const rawName = job.completedDocOriginalName || `${job.trackingCode}-document.pdf`;
+      const cleanFilename = rawName.replace(/["\r\n]/g, '_');
+      const encodedFilename = encodeURIComponent(cleanFilename);
+
+      res.setHeader('Content-Disposition', `attachment; filename="${cleanFilename}"; filename*=UTF-8''${encodedFilename}`);
+      res.setHeader('Content-Type', job.completedDocMimeType || 'application/pdf');
+      res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+
+      fs.createReadStream(safePath).pipe(res);
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
     }
   });
 
@@ -1712,6 +2114,48 @@ async function startServer() {
     try {
       const success = db.deleteJob(req.params.id);
       res.json({ success, message: success ? 'Work job deleted.' : 'Job not found.' });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Admin: Upload Completed Document (PDF / Image) to attach to a Work Order Token
+  app.post('/api/admin/upload-completed-doc', requireAdminAuth, uploadCompletedDoc.single('document'), (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'Please select a PDF or image file (JPG, PNG, WEBP, PDF).' });
+      }
+      res.status(201).json({
+        success: true,
+        data: {
+          fileName: file.filename,
+          originalName: file.originalname,
+          mimeType: file.mimetype,
+          filePath: file.path,
+          uploadedAt: new Date().toISOString()
+        }
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Admin: Preview/Download Completed Document stored on a Work Order Token
+  app.get('/api/admin/jobs/:id/completed-doc', requireAdminAuth, (req, res) => {
+    try {
+      const job = db.getJobById(req.params.id);
+      const safePath = isCompletedDocPresent(job?.completedDocFilePath);
+      if (!job || !safePath) {
+        return res.status(404).json({ error: 'Completed document file not found.' });
+      }
+      const cleanFilename = (job.completedDocOriginalName || `${job.trackingCode}-document.pdf`).replace(/["\r\n]/g, '_');
+      const encodedFilename = encodeURIComponent(cleanFilename);
+      const isDownload = req.query.download === 'true';
+      res.setHeader('Content-Disposition', `${isDownload ? 'attachment' : 'inline'}; filename="${cleanFilename}"; filename*=UTF-8''${encodedFilename}`);
+      res.setHeader('Content-Type', job.completedDocMimeType || 'application/pdf');
+      res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+      fs.createReadStream(safePath).pipe(res);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }

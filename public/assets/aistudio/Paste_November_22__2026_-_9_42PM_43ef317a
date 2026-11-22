@@ -1,0 +1,234 @@
+🚨 STRICT ANTI-DUPLICATE & DO NOT TOUCH RULE:
+1. FIRST, inspect all existing services currently saved in my website's Services Catalog database/state (currently ~34 services).
+2. DO NOT delete, overwrite, or duplicate ANY existing service. If a service from the 173-service list below already exists (by similar title or purpose), SKIP adding a duplicate—only ensure it is mapped cleanly to its matching Category and Unique Service Code.
+3. Do NOT touch, break, or redesign ANY other features of my Al Khalil Cyber Centre website & Admin Panel (Customer Portal, Token Tracker, Admin PIN, Hero Banners, etc.).
+
+Add all remaining services from this complete 17-Category / 173-Service Master Catalog into the Services Catalog using the EXACT schema of my "Add New Service" form:
+- `Category`: Exact category name from the 17 groups below
+- `Subcategory`: Relevant sub-group name
+- `Service Code`: Exact unique sequential code (e.g., `AK-AAD-01`, `AK-PAN-01`, etc.)
+- `Starting Price`: Realistic starting fee in ₹ (e.g., `₹50`, `₹100`, `₹150`, `₹200`, etc.)
+- `Service Title`: Bilingual format -> `English Title (हिंदी नाम)`
+- `Default Icon`: Matching Lucide icon name from existing options (e.g., `ShieldCheck`, `FileText`, `CreditCard`, `Users`, `Globe`, `HeartPulse`, `Briefcase`, `Printer`, `Car`, `GraduationCap`, `Landmark`, `Smartphone`)
+- `Short Summary`: Bilingual 1–2 line summary in English + simple Hindi explaining what this service does
+- `Full Detailed Information`: Complete bilingual (English + Hindi) detailed description covering service benefits, process at Al Khalil Cyber Centre, and important customer notes
+- `Estimated Time`: Realistic completion duration (e.g., `Same Day`, `1-2 Days`, `3-7 Days`, `7-15 Days`, `15-30 Days`)
+- `Required Docs`: Comma-separated list of required customer documents in English + Hindi (e.g., `Aadhaar Card (आधार कार्ड), Mobile Number (मोबाइल नंबर), Passport Photo (फोटो)`)
+- Status: `ACTIVE`
+
+---
+
+### MASTER CATALOG: 17 CATEGORIES & 173 SERVICES (WITH CODES, STARTING RATES & TIMELINES)
+
+1. Category: `Aadhaar Services` (12 Services | Codes: `AK-AAD-01` to `AK-AAD-12`)
+- `AK-AAD-01`: New Aadhaar Enrollment (नया आधार नामांकन — 0-5 वर्ष व व्यस्क) | Price: ₹50 | Time: 7-15 Days | Docs: Birth Certificate / Hospital Slip, Parent Aadhaar
+- `AK-AAD-02`: Aadhaar Biometric Update (आधार बायोमेट्रिक अपडेट — फोटो, फिंगरप्रिंट, आईरिस) | Price: ₹100 | Time: 7-15 Days | Docs: Existing Aadhaar Card, Registered Mobile
+- `AK-AAD-03`: Aadhaar Mobile & Email Link/Update (आधार में मोबाइल व ईमेल अपडेट) | Price: ₹50 | Time: 3-7 Days | Docs: Aadhaar Card, Active Mobile Number
+- `AK-AAD-04`: Aadhaar Name Correction (आधार में नाम सुधार) | Price: ₹50 | Time: 7-15 Days | Docs: Aadhaar Card, Gazette / Marksheet / PAN / Passport
+- `AK-AAD-05`: Aadhaar Date of Birth Update (आधार में जन्मतिथि सुधार) | Price: ₹50 | Time: 7-15 Days | Docs: Aadhaar Card, Birth Certificate / 10th Marksheet
+- `AK-AAD-06`: Aadhaar Address & Care-Of Update (आधार में पता व पिता/पति नाम सुधार) | Price: ₹50 | Time: 5-10 Days | Docs: Aadhaar Card, Domicile / Ration Card / Voter ID / Electricity Bill
+- `AK-AAD-07`: Aadhaar Gender Update (आधार में लिंग सुधार) | Price: ₹50 | Time: 7-15 Days | Docs: Aadhaar Card, Valid ID Proof
+- `AK-AAD-08`: Aadhaar 10-Year Document Update (आधार POI/POA दस्तावेज़ अपडेट) | Price: ₹50 | Time: 7-15 Days | Docs: Aadhaar Card, Identity Proof & Address Proof
+- `AK-AAD-09`: E-Aadhaar Download & Color Print (ई-आधार डाउनलोड व कलर प्रिंट) | Price: ₹30 | Time: Same Day | Docs: Aadhaar Number / EID Slip, Registered Mobile OTP
+- `AK-AAD-10`: Aadhaar PVC Smart Card Order/Print (आधार पीवीसी स्मार्ट कार्ड) | Price: ₹50 | Time: Same Day / 7 Days | Docs: Aadhaar Number, Mobile OTP
+- `AK-AAD-11`: Aadhaar-Bank NPCI Linking Status Check (आधार-बैंक सीडिंग जांच) | Price: ₹30 | Time: Same Day | Docs: Aadhaar Card, Mobile OTP
+- `AK-AAD-12`: Retrieve Lost Aadhaar / EID Number (खोया आधार नंबर / स्लिप खोजें) | Price: ₹50 | Time: Same Day | Docs: Full Name, Registered Mobile / Email
+
+2. Category: `PAN Card Services` (12 Services | Codes: `AK-PAN-01` to `AK-PAN-12`)
+- `AK-PAN-01`: New PAN Card — NSDL (नया पैन कार्ड आवेदन — NSDL) | Price: ₹150 | Time: 7-15 Days | Docs: Aadhaar Card, 2 Passport Photos, Signature
+- `AK-PAN-02`: New PAN Card — UTIITSL (नया पैन कार्ड आवेदन — UTI) | Price: ₹150 | Time: 7-15 Days | Docs: Aadhaar Card, 2 Passport Photos, Signature
+- `AK-PAN-03`: Instant e-PAN Card (तत्काल ई-पैन कार्ड — 2 से 4 घंटे में) | Price: ₹100 | Time: Same Day | Docs: Aadhaar Card with Linked Mobile Number
+- `AK-PAN-04`: Minor PAN Card Application (नाबालिग पैन कार्ड — 18 वर्ष से कम) | Price: ₹150 | Time: 7-15 Days | Docs: Child Aadhaar, Parent Aadhaar & Photo
+- `AK-PAN-05`: PAN Card Correction — Name/Father/DOB (पैन कार्ड में नाम/पिता/जन्मतिथि सुधार) | Price: ₹150 | Time: 7-15 Days | Docs: Old PAN Copy, Aadhaar Card, 2 Photos
+- `AK-PAN-06`: PAN Photo & Signature Update (पैन कार्ड में फोटो व हस्ताक्षर अपडेट) | Price: ₹150 | Time: 7-15 Days | Docs: PAN Copy, Aadhaar Card, New Photo & Signature
+- `AK-PAN-07`: Duplicate / Re-Print Lost PAN Card (खोया या खराब पैन कार्ड री-प्रिंट) | Price: ₹100 | Time: 7-12 Days | Docs: PAN Number, Aadhaar Card, Mobile Number
+- `AK-PAN-08`: Aadhaar-PAN Card Linking (आधार को पैन कार्ड से लिंक करना) | Price: ₹100 | Time: 1-3 Days | Docs: PAN Card, Aadhaar Card, Mobile OTP
+- `AK-PAN-09`: Aadhaar-PAN Link Status Check (आधार-पैन लिंक स्टेटस जांच) | Price: ₹20 | Time: Same Day | Docs: PAN Number, Aadhaar Number
+- `AK-PAN-10`: Business / Firm / Trust PAN Card (फर्म, दुकान या ट्रस्ट पैन कार्ड) | Price: ₹250 | Time: 10-15 Days | Docs: Registration Certificate / Partnership Deed, Authorized Signatory ID
+- `AK-PAN-11`: e-PAN PDF Download & Print (ई-पैन पीडीएफ डाउनलोड व प्रिंट) | Price: ₹50 | Time: Same Day | Docs: PAN Number, Aadhaar Number, Mobile OTP
+- `AK-PAN-12`: Inactive PAN Activation / Surrender (निष्क्रिय पैन सक्रियण / सरेंडर) | Price: ₹150 | Time: 7-15 Days | Docs: PAN Card, Aadhaar Card, Application Letter
+
+3. Category: `UP e-District Certificates` (15 Services | Codes: `AK-EDI-01` to `AK-EDI-15`)
+- `AK-EDI-01`: Income Certificate Application (आय प्रमाण पत्र नया आवेदन) | Price: ₹100 | Time: 5-10 Days | Docs: Aadhaar Card, Photo, Ration Card / Family ID, Self-Declaration
+- `AK-EDI-02`: Caste Certificate Application — State/Central (जाति प्रमाण पत्र आवेदन) | Price: ₹100 | Time: 5-10 Days | Docs: Aadhaar Card, Photo, Ration Card, Caste Proof / Parivar Register
+- `AK-EDI-03`: Domicile / Residence Certificate (निवास प्रमाण पत्र नया आवेदन) | Price: ₹100 | Time: 5-10 Days | Docs: Aadhaar Card, Photo, Ration Card / Electricity Bill / Voter ID
+- `AK-EDI-04`: EWS Certificate Application (आर्थिक रूप से कमजोर वर्ग प्रमाण पत्र) | Price: ₹150 | Time: 7-15 Days | Docs: Aadhaar Card, Income & Caste/General Proof, Land/Property Details, Photo
+- `AK-EDI-05`: Solvency / Haisiyat Certificate (हैसियत प्रमाण पत्र आवेदन) | Price: ₹300 | Time: 15-30 Days | Docs: Aadhaar, PAN, Khatauni / Property Papers, Valuation Report, Photo
+- `AK-EDI-06`: Disability Certificate & UDID Card (दिव्यांग प्रमाण पत्र व UDID कार्ड) | Price: ₹100 | Time: 15-30 Days | Docs: Aadhaar Card, Photo, Medical / CMO Disability Report
+- `AK-EDI-07`: Certified Khatauni Copy / Bhulekh (खतौनी की प्रमाणित नकल) | Price: ₹30 | Time: Same Day | Docs: Village Name, Khata / Gata Number or Farmer Name
+- `AK-EDI-08`: Parivar Register Copy (परिवार रजिस्टर की नकल) | Price: ₹100 | Time: 5-10 Days | Docs: Head of Family Aadhaar, Gram Panchayat Details, Ration Card
+- `AK-EDI-09`: Varasat / Succession Application (उत्तराधिकार / वरासत आवेदन) | Price: ₹150 | Time: 15-30 Days | Docs: Death Certificate, Khatauni, Legal Heirs Aadhaar Cards
+- `AK-EDI-10`: Disaster / Farmer Accident Relief (दैवीय आपदा / किसान दुर्घटना राहत) | Price: ₹150 | Time: 15-30 Days | Docs: Aadhaar, Bank Passbook, Khatauni, Incident/Post-Mortem Report
+- `AK-EDI-11`: Character Certificate — UP Police/e-District (चरित्र प्रमाण पत्र आवेदन) | Price: ₹150 | Time: 7-15 Days | Docs: Aadhaar Card, Passport Photo, Mobile Number
+- `AK-EDI-12`: Certificate Online Verification (प्रमाण पत्र ऑनलाइन सत्यापन) | Price: ₹20 | Time: Same Day | Docs: Application Number & Certificate ID
+- `AK-EDI-13`: Event / Loudspeaker Permission (कार्यक्रम / लाउडस्पीकर अनुमति आवेदन) | Price: ₹100 | Time: 2-5 Days | Docs: Applicant Aadhaar, Event Venue & Date Details
+- `AK-EDI-14`: Khasra & UP Bhu-Naksha Print (खसरा व भू-नक्शा प्रिंट) | Price: ₹40 | Time: Same Day | Docs: District, Tehsil, Village & Gata Number
+- `AK-EDI-15`: Mukhyamantri Samuhik Vivah Yojana (मुख्यमंत्री सामूहिक विवाह योजना) | Price: ₹150 | Time: 7-15 Days | Docs: Bride & Groom Aadhaar, Age Proof, Income Certificate, Bank Passbook, Photos
+
+4. Category: `Ration Card Services` (10 Services | Codes: `AK-RAT-01` to `AK-RAT-10`)
+- `AK-RAT-01`: New Ration Card — Patra Grihasthi/Antyodaya (नया राशन कार्ड आवेदन) | Price: ₹150 | Time: 7-15 Days | Docs: Head Woman Aadhaar & Bank Passbook, Income Certificate, All Family Aadhaar Cards
+- `AK-RAT-02`: Add Family Member in Ration Card (राशन कार्ड में नया सदस्य जोड़ना) | Price: ₹80 | Time: 5-10 Days | Docs: Ration Card Number, New Member Aadhaar / Birth Certificate
+- `AK-RAT-03`: Delete Family Member from Ration Card (राशन कार्ड से सदस्य का नाम हटाना) | Price: ₹80 | Time: 5-10 Days | Docs: Ration Card Number, Marriage/Death Certificate or Aadhaar
+- `AK-RAT-04`: Ration Card Correction — Name/Head/Aadhaar (राशन कार्ड संशोधन) | Price: ₹80 | Time: 5-10 Days | Docs: Ration Card Number, Correct Aadhaar Card & Bank Passbook
+- `AK-RAT-05`: Ration Card e-KYC Status & Slip Print (राशन कार्ड ई-केवाईसी व पर्ची) | Price: ₹30 | Time: Same Day | Docs: Ration Card Number, Aadhaar Number
+- `AK-RAT-06`: Ration Card Transfer (राशन कार्ड ग्राम/जिला स्थानांतरण) | Price: ₹100 | Time: 7-15 Days | Docs: Old Ration Card, New Address Proof, Aadhaar Cards
+- `AK-RAT-07`: Ration Card Surrender Application (राशन कार्ड सरेंडर आवेदन) | Price: ₹80 | Time: 3-7 Days | Docs: Ration Card Number, Head of Family Aadhaar
+- `AK-RAT-08`: Digital Ration Card / Slip Download & Print (डिजिटल राशन कार्ड प्रिंट) | Price: ₹30 | Time: Same Day | Docs: Ration Card Number / Aadhaar Number
+- `AK-RAT-09`: UP Family ID — Ek Parivar Ek Pahchan (फैमिली आईडी पंजीकरण) | Price: ₹80 | Time: Same Day / 3 Days | Docs: All Family Members Aadhaar Cards, Linked Mobile Numbers
+- `AK-RAT-10`: ONORC Ration Portability Check (वन नेशन वन राशन कार्ड सुविधा) | Price: ₹30 | Time: Same Day | Docs: Ration Card Number, Aadhaar Card
+
+5. Category: `Pension Schemes` (10 Services | Codes: `AK-PEN-01` to `AK-PEN-10`)
+- `AK-PEN-01`: Old Age Pension — 60+ Years (वृद्धावस्था पेंशन नया आवेदन) | Price: ₹150 | Time: 15-30 Days | Docs: Aadhaar Card (Age 60+), Income Certificate, Bank Passbook, Photo
+- `AK-PEN-02`: Widow / Destitute Women Pension (निराश्रित महिला / विधवा पेंशन आवेदन) | Price: ₹150 | Time: 15-30 Days | Docs: Applicant Aadhaar, Husband Death Certificate, Income Certificate, Bank Passbook, Photo
+- `AK-PEN-03`: Disability & Leprosy Pension (दिव्यांग एवं कुष्ठावस्था पेंशन आवेदन) | Price: ₹150 | Time: 15-30 Days | Docs: Aadhaar Card, Disability Certificate (40%+), Income Certificate, Bank Passbook, Photo
+- `AK-PEN-04`: Pension Aadhaar e-KYC (पेंशन लाभार्थी आधार ई-केवाईसी) | Price: ₹50 | Time: Same Day | Docs: Pension Registration Number, Aadhaar Card, Registered Mobile
+- `AK-PEN-05`: Pension Bank Account / Mobile Update (पेंशन में बैंक खाता व मोबाइल अपडेट) | Price: ₹60 | Time: 3-7 Days | Docs: Pension ID, Aadhaar Card, New Bank Passbook
+- `AK-PEN-06`: Pension Status & Installment Check (पेंशन भुगतान स्थिति व पासबुक जांच) | Price: ₹30 | Time: Same Day | Docs: Pension Registration Number / Mobile Number
+- `AK-PEN-07`: Jeevan Pramaan Digital Life Certificate (डिजिटल जीवन प्रमाण पत्र) | Price: ₹100 | Time: Same Day | Docs: PPO Number, Aadhaar Card, Bank Details, Biometric Thumb
+- `AK-PEN-08`: Atal Pension Yojana — APY Registration (अटल पेंशन योजना पंजीकरण) | Price: ₹80 | Time: Same Day | Docs: Aadhaar Card, Savings Bank Account, Nominee Details
+- `AK-PEN-09`: Rashtriya Parivarik Labh Yojana (राष्ट्रीय पारिवारिक लाभ योजना — ₹30,000) | Price: ₹200 | Time: 15-30 Days | Docs: Applicant Aadhaar, Breadwinner Death Certificate, Income Certificate, Bank Passbook
+- `AK-PEN-10`: Mukhyamantri Kanya Sumangala Yojana (मुख्यमंत्री कन्या सुमंगला योजना) | Price: ₹150 | Time: 15-30 Days | Docs: Girl Birth Certificate, Parents Aadhaar, Bank Passbook, Family Photo, Affidavit
+
+6. Category: `Ayushman & Health Cards` (6 Services | Codes: `AK-AYU-01` to `AK-AYU-06`)
+- `AK-AYU-01`: New Ayushman Bharat Golden Card — PMJAY (नया आयुष्मान भारत कार्ड बनाना) | Price: ₹50 | Time: Same Day / 3 Days | Docs: Aadhaar Card, Ration Card / Family ID, Linked Mobile OTP
+- `AK-AYU-02`: Add Family Member in Ayushman Card (आयुष्मान कार्ड में सदस्य जोड़ना) | Price: ₹60 | Time: 3-7 Days | Docs: Existing Ayushman Card, Ration Card, New Member Aadhaar
+- `AK-AYU-03`: Ayushman Card e-KYC & Correction (आयुष्मान कार्ड सुधार व री-केवाईसी) | Price: ₹50 | Time: 1-3 Days | Docs: Aadhaar Card, Ration Card, Mobile OTP
+- `AK-AYU-04`: Ayushman Card Download & PVC Print (आयुष्मान कार्ड डाउनलोड व पीवीसी प्रिंट) | Price: ₹50 | Time: Same Day | Docs: Aadhaar Number / PMJAY ID, Mobile OTP
+- `AK-AYU-05`: ABHA Health ID Card Creation (आभा हेल्थ आईडी कार्ड बनाना) | Price: ₹40 | Time: Same Day | Docs: Aadhaar Card, Linked Mobile Number
+- `AK-AYU-06`: Ayushman Eligibility & Hospital List Check (आयुष्मान पात्रता व अस्पताल सूची) | Price: ₹20 | Time: Same Day | Docs: Ration Card / Aadhaar Number
+
+7. Category: `e-Shram & Labour Cards` (8 Services | Codes: `AK-LAB-01` to `AK-LAB-08`)
+- `AK-LAB-01`: New e-Shram Card Registration (नया ई-श्रम कार्ड पंजीकरण) | Price: ₹50 | Time: Same Day | Docs: Aadhaar Card, Bank Passbook, Active Mobile Number
+- `AK-LAB-02`: e-Shram Card Update — Bank/Address/Skill (ई-श्रम कार्ड अपडेट व सुधार) | Price: ₹50 | Time: Same Day | Docs: UAN / Aadhaar Number, Mobile OTP
+- `AK-LAB-03`: e-Shram Card Download & Print (ई-श्रम कार्ड डाउनलोड व लेमिनेशन प्रिंट) | Price: ₹40 | Time: Same Day | Docs: Aadhaar Number / UAN Number, Mobile OTP
+- `AK-LAB-04`: UP BOCW Labour Card Registration (यूपी श्रमिक / लेबर कार्ड नया पंजीकरण) | Price: ₹100 | Time: 7-15 Days | Docs: Aadhaar Card, Bank Passbook, Family Aadhaar Cards, 90-Day Work Certificate, Photo
+- `AK-LAB-05`: UP Labour Card Renewal (यूपी लेबर कार्ड नवीनीकरण) | Price: ₹60 | Time: Same Day / 3 Days | Docs: Labour Registration Number, Aadhaar Card, Mobile OTP
+- `AK-LAB-06`: Labour Kanya Vivah Sahayata Yojana (श्रमिक कन्या विवाह सहायता योजना) | Price: ₹150 | Time: 15-30 Days | Docs: Active Labour Card, Marriage Card/Certificate, Bride & Groom Aadhaar, Bank Passbook
+- `AK-LAB-07`: Labour Matritva & Shishu Hitlabh Yojana (मातृत्व व शिशु हितलाभ योजना) | Price: ₹150 | Time: 15-30 Days | Docs: Active Labour Card, Child Birth Certificate, Hospital Discharge Slip, Bank Passbook
+- `AK-LAB-08`: PM Vishwakarma Yojana Registration (पीएम विश्वकर्मा योजना पंजीकरण) | Price: ₹100 | Time: 7-15 Days | Docs: Aadhaar Card, Ration Card, Bank Passbook, Mobile OTP
+
+8. Category: `Scholarship & Online Forms` (8 Services | Codes: `AK-EDU-01` to `AK-EDU-08`)
+- `AK-EDU-01`: UP Scholarship Fresh Application — Pre & Post Matric (यूपी छात्रवृत्ति नया फॉर्म) | Price: ₹100 | Time: Same Day | Docs: Previous Marksheet, Income & Caste Certificate, Aadhaar, Bank Passbook, Fee Receipt
+- `AK-EDU-02`: UP Scholarship Renewal & Correction (यूपी छात्रवृत्ति नवीनीकरण व सुधार) | Price: ₹80 | Time: Same Day | Docs: Old Registration Number, Password, Current Fee Receipt & Marksheet
+- `AK-EDU-03`: School / College / University Admission Form (स्कूल-कॉलेज एडमिशन फॉर्म) | Price: ₹100 | Time: Same Day | Docs: 10th/12th Marksheets, TC, Aadhaar Card, Photo & Signature
+- `AK-EDU-04`: Govt Job Online Forms — SSC, UPSSSC, Police, Army (सरकारी नौकरी ऑनलाइन फॉर्म) | Price: ₹100 | Time: Same Day | Docs: Educational Marksheets, Aadhaar Card, Photo, Signature, Caste/EWS Certificate
+- `AK-EDU-05`: Admit Card, Answer Key & Result Print (एडमिट कार्ड, आंसर की व रिजल्ट डाउनलोड) | Price: ₹20 | Time: Same Day | Docs: Registration Number, Date of Birth / Password
+- `AK-EDU-06`: UP Rojgar Sangam Sewayojan Registration (सेवायोजन रोजगार पंजीकरण) | Price: ₹80 | Time: Same Day | Docs: Aadhaar Card, All Educational Certificates, Photo, Mobile & Email
+- `AK-EDU-07`: NCS National Career Service Registration (NCS पोर्टल पंजीकरण) | Price: ₹60 | Time: Same Day | Docs: Aadhaar / PAN, Qualification Details, Mobile & Email
+- `AK-EDU-08`: Professional Resume / Bio-Data / CV Making (प्रोफेशनल बायोडाटा व रिज्यूमे) | Price: ₹50 | Time: Same Day | Docs: Personal, Educational & Experience Details, Photo
+
+9. Category: `Birth & Death Certificates` (8 Services | Codes: `AK-BDC-01` to `AK-BDC-08`)
+- `AK-BDC-01`: New Birth Certificate — CRS Portal (नया जन्म प्रमाण पत्र आवेदन) | Price: ₹100 | Time: 7-15 Days | Docs: Hospital Discharge Slip / Anganwadi Report, Parents Aadhaar Cards
+- `AK-BDC-02`: Delayed Birth Registration — 21+ Days (विलंबित जन्म प्रमाण पत्र आवेदन) | Price: ₹200 | Time: 15-30 Days | Docs: Parents Aadhaar, School/Hospital Proof, Affidavit, SDM/Block Order
+- `AK-BDC-03`: Birth Certificate Correction (जन्म प्रमाण पत्र में नाम/विवरण सुधार) | Price: ₹150 | Time: 10-20 Days | Docs: Old Birth Certificate, Parents Aadhaar, School/Hospital Record, Affidavit
+- `AK-BDC-04`: New Death Certificate — CRS Portal (नया मृत्यु प्रमाण पत्र आवेदन) | Price: ₹100 | Time: 7-15 Days | Docs: Deceased Aadhaar, Hospital/Gram Pradhan Report, Applicant Aadhaar
+- `AK-BDC-05`: Delayed Death Registration (विलंबित मृत्यु प्रमाण पत्र आवेदन) | Price: ₹200 | Time: 15-30 Days | Docs: Deceased ID, Applicant Aadhaar, Affidavit, Witnesses/Panchayat Report
+- `AK-BDC-06`: Death Certificate Correction (मृत्यु प्रमाण पत्र में सुधार) | Price: ₹150 | Time: 10-20 Days | Docs: Old Death Certificate, Deceased Aadhaar, Applicant ID & Affidavit
+- `AK-BDC-07`: Birth/Death Certificate Download & Verify (प्रमाण पत्र डाउनलोड व सत्यापन) | Price: ₹30 | Time: Same Day | Docs: Registration Number / Application ID
+- `AK-BDC-08`: Non-Availability Certificate — NAC (अनुपलब्धता प्रमाण पत्र आवेदन) | Price: ₹150 | Time: 10-15 Days | Docs: Applicant Aadhaar, Birth/Death Date & Place Details, Affidavit
+
+10. Category: `Passport & Travel Services` (12 Services | Codes: `AK-PAS-01` to `AK-PAS-12`)
+- `AK-PAS-01`: Fresh New Passport — Normal (नया सामान्य पासपोर्ट आवेदन) | Price: ₹250 | Time: 15-30 Days | Docs: Aadhaar Card, PAN Card, 10th Marksheet / Birth Certificate, Mobile & Email
+- `AK-PAS-02`: Tatkaal Passport Application (तत्काल पासपोर्ट आवेदन) | Price: ₹350 | Time: 3-7 Days | Docs: Aadhaar, PAN, Voter ID/DL, 10th Marksheet, Annexure Verification
+- `AK-PAS-03`: Passport Renewal / Re-Issue (पासपोर्ट नवीनीकरण आवेदन) | Price: ₹250 | Time: 15-30 Days | Docs: Old Original Passport, Aadhaar Card, PAN Card
+- `AK-PAS-04`: Minor / Child Passport Application (नाबालिग / बच्चों का पासपोर्ट) | Price: ₹250 | Time: 15-30 Days | Docs: Child Birth Certificate & Aadhaar, Both Parents Passports / Aadhaar Cards
+- `AK-PAS-05`: Lost / Damaged Passport Re-Issue (खोया या क्षतिग्रस्त पासपोर्ट आवेदन) | Price: ₹300 | Time: 15-30 Days | Docs: Police FIR Copy, Old Passport Details, Aadhaar, PAN, Affidavit
+- `AK-PAS-06`: Passport Address / Name / Spouse Change (पासपोर्ट में पता/नाम/जीवनसाथी सुधार) | Price: ₹250 | Time: 15-30 Days | Docs: Old Passport, Aadhaar Card, Marriage Certificate / Gazette Proof
+- `AK-PAS-07`: Police Clearance Certificate — PCC (पुलिस क्लीयरेंस सर्टिफिकेट) | Price: ₹200 | Time: 10-20 Days | Docs: Valid Original Passport, Aadhaar Card, Employment/Visa Proof
+- `AK-PAS-08`: Passport Appointment Reschedule & Status Check (अपॉइंटमेंट व स्टेटस जांच) | Price: ₹50 | Time: Same Day | Docs: ARN / File Number, Date of Birth
+- `AK-PAS-09`: IRCTC Confirm & Tatkaal Train Ticket Booking (रेलवे टिकट बुकिंग) | Price: ₹50 | Time: Same Day | Docs: Passenger Name, Age, Gender, ID Number, Travel Date
+- `AK-PAS-10`: Flight & Volvo Bus Ticket Booking (फ्लाइट व बस टिकट बुकिंग) | Price: ₹100 | Time: Same Day | Docs: Passenger Name as per Aadhaar/Passport, Travel Dates
+- `AK-PAS-11`: Hotel & Holiday Package Booking (होटल बुकिंग सेवा) | Price: ₹100 | Time: Same Day | Docs: Guest ID Proof, Check-in & Check-out Dates
+- `AK-PAS-12`: Hajj / Umrah Online Form Assistance (हज व उमराह ऑनलाइन फॉर्म सहायता) | Price: ₹200 | Time: Same Day | Docs: Valid International Passport, Aadhaar, Bank Passbook, White Background Photo
+
+11. Category: `Transport & Driving License` (12 Services | Codes: `AK-RTO-01` to `AK-RTO-12`)
+- `AK-RTO-01`: Learner Driving License — LL Online Test (लर्निंग ड्राइविंग लाइसेंस आवेदन) | Price: ₹150 | Time: 1-3 Days | Docs: Aadhaar Card (Linked Mobile), Blood Group, Photo & Signature
+- `AK-RTO-02`: Permanent Driving License — DL (परमानेंट ड्राइविंग लाइसेंस आवेदन) | Price: ₹200 | Time: 7-15 Days | Docs: Valid Learner License (30+ Days Old), Aadhaar Card
+- `AK-RTO-03`: Driving License Renewal (ड्राइविंग लाइसेंस नवीनीकरण) | Price: ₹200 | Time: 7-15 Days | Docs: Old DL Copy, Aadhaar Card, Medical Form 1A (if 40+)
+- `AK-RTO-04`: Duplicate Driving License (डुप्लीकेट ड्राइविंग लाइसेंस) | Price: ₹200 | Time: 7-15 Days | Docs: DL Number, Aadhaar Card, FIR / NCR Copy (if lost)
+- `AK-RTO-05`: DL Address / Name Correction (ड्राइविंग लाइसेंस में पता/नाम सुधार) | Price: ₹200 | Time: 7-15 Days | Docs: Original DL, Updated Aadhaar Card
+- `AK-RTO-06`: Vehicle RC Ownership Transfer (वाहन आरसी ट्रांसफर आवेदन) | Price: ₹250 | Time: 7-15 Days | Docs: Original RC, Insurance, PUC, Buyer & Seller Aadhaar, Form 29 & 30
+- `AK-RTO-07`: Duplicate RC & Hypothecation Termination (डुप्लीकेट आरसी व लोन कटवाना) | Price: ₹200 | Time: 7-15 Days | Docs: RC Copy, Bank NOC & Form 35 (for HP), Aadhaar Card
+- `AK-RTO-08`: Vehicle Road Tax & Fitness Certificate (रोड टैक्स व फिटनेस प्रमाण पत्र) | Price: ₹100 | Time: Same Day / 3 Days | Docs: Vehicle Registration Number, Chassis Last 5 Digits
+- `AK-RTO-09`: HSRP High-Security Number Plate Booking (हाई-सिक्योरिटी नंबर प्लेट बुकिंग) | Price: ₹100 | Time: 5-10 Days | Docs: Vehicle RC Copy, Mobile Number
+- `AK-RTO-10`: Traffic E-Challan Check & Payment (ई-चालान जांच व ऑनलाइन भुगतान) | Price: ₹40 | Time: Same Day | Docs: Vehicle Number / Challan Number
+- `AK-RTO-11`: New FASTag Issuance & Recharge (नया फास्टैग जारी व रिचार्ज) | Price: ₹100 | Time: Same Day | Docs: Vehicle RC, Owner Aadhaar & PAN, Vehicle Front/Side Photo
+- `AK-RTO-12`: Vehicle Insurance — Bike, Car & Commercial (वाहन बीमा — बाइक/कार) | Price: ₹100 | Time: Same Day | Docs: Vehicle RC Copy, Previous Policy Copy, Owner Mobile
+
+12. Category: `Farmer & Agriculture Services` (8 Services | Codes: `AK-AGR-01` to `AK-AGR-08`)
+- `AK-AGR-01`: PM Kisan Samman Nidhi New Registration (पीएम किसान नया पंजीकरण) | Price: ₹100 | Time: 7-15 Days | Docs: Aadhaar Card, Khatauni Land Record, Bank Passbook, Ration Card
+- `AK-AGR-02`: PM Kisan e-KYC & Land Seeding (पीएम किसान ई-केवाईसी व लैंड सीडिंग) | Price: ₹50 | Time: Same Day | Docs: Aadhaar Card, PM Kisan Registration Number, Khatauni
+- `AK-AGR-03`: PM Kisan Beneficiary Status & Installment Check (पीएम किसान किस्त जांच) | Price: ₹20 | Time: Same Day | Docs: Registration Number / Mobile Number
+- `AK-AGR-04`: AgriStack Farmer Registry / Farmer ID (एग्रीस्टैक किसान रजिस्ट्री कार्ड) | Price: ₹80 | Time: Same Day / 3 Days | Docs: Aadhaar Card (Linked Mobile), Khatauni Gata Details
+- `AK-AGR-05`: PM Fasal Bima Yojana Application (पीएम फसल बीमा योजना आवेदन) | Price: ₹100 | Time: Same Day | Docs: Aadhaar Card, Khatauni, Bank Passbook, Sowing Certificate
+- `AK-AGR-06`: Kisan Credit Card — KCC Application Help (किसान क्रेडिट कार्ड आवेदन) | Price: ₹150 | Time: 7-15 Days | Docs: Aadhaar, PAN, Khatauni, Bank Passbook, Passport Photos
+- `AK-AGR-07`: UP Agriculture Seed & Machinery Subsidy (कृषि यंत्र व बीज अनुदान पंजीकरण) | Price: ₹80 | Time: Same Day | Docs: UP Agriculture Farmer ID, Aadhaar, Bank Passbook, Khatauni
+- `AK-AGR-08`: UP Cane / Ganna Parchi Calendar Check (गन्ना पर्ची कैलेंडर व सट्टा जांच) | Price: ₹20 | Time: Same Day | Docs: Village Code & Farmer Code / Mobile Number
+
+13. Category: `Banking, AEPS & Insurance` (10 Services | Codes: `AK-BNK-01` to `AK-BNK-10`)
+- `AK-BNK-01`: AEPS Aadhaar Cash Withdrawal (आधार से नकद निकासी — इंडसइंड / स्पाइस मनी) | Price: ₹0 | Time: Same Day | Docs: Aadhaar Number, Bank Name, Fingerprint Biometric
+- `AK-BNK-02`: Aadhaar Balance Enquiry & Mini Statement (बैलेंस पूछताछ व मिनी स्टेटमेंट) | Price: ₹10 | Time: Same Day | Docs: Aadhaar Number, Bank Name, Fingerprint Biometric
+- `AK-BNK-03`: Domestic Money Transfer — DMT (किसी भी बैंक में तुरंत मनी ट्रांसफर) | Price: ₹20 | Time: Same Day | Docs: Receiver Bank Account Number, IFSC Code, Sender Mobile
+- `AK-BNK-04`: New Bank Account Opening — IndusInd / Spice Money (नया बैंक खाता खोलना) | Price: ₹100 | Time: Same Day | Docs: Aadhaar Card, PAN Card, Biometric KYC
+- `AK-BNK-05`: Micro ATM Debit Card Cash Withdrawal (माइक्रो एटीएम से कार्ड निकासी) | Price: ₹0 | Time: Same Day | Docs: ATM / Debit Card & PIN
+- `AK-BNK-06`: PMJJBY Life Insurance — ₹436/Year (प्रधानमंत्री जीवन ज्योति बीमा योजना) | Price: ₹50 | Time: Same Day | Docs: Aadhaar Card, Bank Account, Nominee Details
+- `AK-BNK-07`: PMSBY Accident Insurance — ₹20/Year (प्रधानमंत्री सुरक्षा बीमा योजना) | Price: ₹30 | Time: Same Day | Docs: Aadhaar Card, Bank Account, Nominee Details
+- `AK-BNK-08`: Health & Term Life Insurance Policy (स्वास्थ्य एवं जीवन बीमा सेवा) | Price: ₹100 | Time: Same Day | Docs: Aadhaar, PAN, Age & Medical Details
+- `AK-BNK-09`: CIBIL Credit Score Full Report (सिबिल क्रेडिट स्कोर रिपोर्ट) | Price: ₹50 | Time: Same Day | Docs: PAN Card, Aadhaar Card, Mobile OTP
+- `AK-BNK-10`: Loan Application Assistance — Mudra, Business, Personal (ऋण आवेदन सहायता) | Price: ₹150 | Time: 3-7 Days | Docs: Aadhaar, PAN, 6-Month Bank Statement, Udyam / Income Proof
+
+14. Category: `Business & Tax Services` (10 Services | Codes: `AK-BIZ-01` to `AK-BIZ-10`)
+- `AK-BIZ-01`: Udyam MSME Business Registration (उद्यम व्यापार पंजीकरण प्रमाण पत्र) | Price: ₹150 | Time: Same Day | Docs: Owner Aadhaar, PAN Card, Bank Account, Shop Name & Address
+- `AK-BIZ-02`: FSSAI Food License Registration & Renewal (FSSAI खाद्य लाइसेंस) | Price: ₹250 | Time: 3-7 Days | Docs: Owner Aadhaar, PAN, Photo, Shop Address Proof, Food Category
+- `AK-BIZ-03`: New GST Registration (नया GST पंजीकरण आवेदन) | Price: ₹500 | Time: 3-7 Days | Docs: PAN, Aadhaar, Photo, Electricity Bill, Rent Agreement / NOC, Bank Proof
+- `AK-BIZ-04`: Monthly / Quarterly GST Return Filing (GST रिटर्न फाइलिंग) | Price: ₹300 | Time: 1-2 Days | Docs: GST Login Credentials, Sales & Purchase Invoices
+- `AK-BIZ-05`: Income Tax Return — ITR Filing (इनकम टैक्स रिटर्न फाइलिंग) | Price: ₹400 | Time: 1-2 Days | Docs: PAN, Aadhaar, Form-16 / Bank Statement, Investment Details
+- `AK-BIZ-06`: TDS Refund & Tax Status Check (TDS रिफंड व टैक्स जांच) | Price: ₹100 | Time: Same Day | Docs: PAN Card, Income Tax Portal Password / Mobile OTP
+- `AK-BIZ-07`: UP Shop & Establishment Act License (यूपी दुकान एवं वाणिज्य पंजीकरण) | Price: ₹250 | Time: 3-7 Days | Docs: Owner Aadhaar, PAN, Shop Photo with Board, Address Proof
+- `AK-BIZ-08`: Trademark & ISO Certification Help (ट्रेडमार्क व ISO प्रमाण पत्र) | Price: ₹500 | Time: 7-15 Days | Docs: Brand Name/Logo, Udyam Certificate, Owner ID Proof
+- `AK-BIZ-09`: GeM Government e-Marketplace Seller Registration (GeM पोर्टल पंजीकरण) | Price: ₹400 | Time: 2-5 Days | Docs: Aadhaar, PAN, Bank Account, Udyam / GST Certificate
+- `AK-BIZ-10`: Digital Signature Certificate — DSC Class-3 (डिजिटल सिग्नेचर सर्टिफिकेट) | Price: ₹800 | Time: 1-2 Days | Docs: PAN Card, Aadhaar Card, Video Verification, Mobile & Email
+
+15. Category: `Voter ID & Identity` (8 Services | Codes: `AK-VOT-01` to `AK-VOT-08`)
+- `AK-VOT-01`: New Voter ID Card — Form 6 (नया वोटर आईडी कार्ड आवेदन) | Price: ₹80 | Time: 15-30 Days | Docs: Aadhaar Card (Age 18+), Passport Photo, Family Member EPIC Number
+- `AK-VOT-02`: Voter ID Correction — Form 8 (वोटर कार्ड में नाम/पता/फोटो सुधार) | Price: ₹80 | Time: 15-30 Days | Docs: EPIC Number, Updated Aadhaar Card, Passport Photo
+- `AK-VOT-03`: Voter-Aadhaar Number Linking — Form 6B (वोटर कार्ड में आधार लिंक) | Price: ₹40 | Time: 3-7 Days | Docs: Voter ID Number, Aadhaar Card, Mobile OTP
+- `AK-VOT-04`: Voter ID Constituency Transfer (वोटर कार्ड पता / विधानसभा स्थानांतरण) | Price: ₹80 | Time: 15-30 Days | Docs: Old Voter ID, New Address Proof (Aadhaar / Ration Card)
+- `AK-VOT-05`: Voter Name Deletion — Form 7 (वोटर सूची से नाम हटाना) | Price: ₹60 | Time: 15-30 Days | Docs: EPIC Number, Death/Shifting Proof, Applicant Voter ID
+- `AK-VOT-06`: Digital e-EPIC Voter Card Download & PVC Print (ई-एपिक डाउनलोड व प्रिंट) | Price: ₹50 | Time: Same Day | Docs: EPIC Number, Registered Mobile OTP
+- `AK-VOT-07`: Search Name & Polling Booth in Voter List (मतदाता सूची में नाम खोजें) | Price: ₹20 | Time: Same Day | Docs: Full Name, Father/Husband Name, Age & District
+- `AK-VOT-08`: NRI Overseas Voter Registration — Form 6A (एनआरआई मतदाता पंजीकरण) | Price: ₹150 | Time: 15-30 Days | Docs: Indian Passport Copy, Visa Page, Photo
+
+16. Category: `Bills, Recharge & Utility` (10 Services | Codes: `AK-UTL-01` to `AK-UTL-10`)
+- `AK-UTL-01`: Electricity Bill Payment — Rural & Urban (बिजली बिल ऑनलाइन भुगतान) | Price: ₹20 | Time: Same Day | Docs: 10-Digit UPPCL Account Number / Old Bill
+- `AK-UTL-02`: New Electricity Connection — Jhatpat Portal (नया बिजली कनेक्शन आवेदन) | Price: ₹150 | Time: 7-15 Days | Docs: Owner Aadhaar, Photo, Property / House Proof, Mobile Number
+- `AK-UTL-03`: Mobile Prepaid & Postpaid Recharge (मोबाइल रिचार्ज — सभी ऑपरेटर) | Price: ₹0 | Time: Same Day | Docs: Mobile Number & Operator Name
+- `AK-UTL-04`: DTH Dish TV Recharge (DTH डिश टीवी रिचार्ज) | Price: ₹0 | Time: Same Day | Docs: Customer ID / Viewing Card Number
+- `AK-UTL-05`: LPG Gas Cylinder Booking & Subsidy Check (गैस सिलेंडर बुकिंग व जांच) | Price: ₹20 | Time: Same Day | Docs: LPG ID / Registered Mobile Number
+- `AK-UTL-06`: PM Ujjwala Yojana New Gas Connection (प्रधानमंत्री उज्ज्वला गैस कनेक्शन) | Price: ₹100 | Time: 7-15 Days | Docs: Woman Aadhaar Card, Ration Card, Bank Passbook, Family Aadhaar Cards
+- `AK-UTL-07`: Water & Municipal Property Tax Payment (पानी व नगर पालिका टैक्स भुगतान) | Price: ₹30 | Time: Same Day | Docs: Property / Consumer ID
+- `AK-UTL-08`: Broadband & Fiber Internet Bill Payment (ब्रॉडबैंड व फाइबर बिल भुगतान) | Price: ₹20 | Time: Same Day | Docs: Landline / Account Number
+- `AK-UTL-09`: Loan EMI & Credit Card Bill Payment (लोन EMI व क्रेडिट कार्ड बिल भुगतान) | Price: ₹30 | Time: Same Day | Docs: Loan Account Number / Card Number & Mobile
+- `AK-UTL-10`: New SIM Card Activation & MNP Porting (नया सिम कार्ड व नंबर पोर्ट सेवा) | Price: ₹50 | Time: Same Day | Docs: Aadhaar Card / Voter ID, Live Photo
+
+17. Category: `Printing, Photo & Media` (12 Services | Codes: `AK-PRT-01` to `AK-PRT-12`)
+- `AK-PRT-01`: Wedding & Invitation Card Printing (शादी, मुंडन व निमंत्रण कार्ड छपाई) | Price: ₹300 | Time: 2-5 Days | Docs: Program Details, Names & Venue Text
+- `AK-PRT-02`: Flex Banner, Hoarding & Poster Printing (फ्लेक्स बैनर, होर्डिंग व पोस्टर) | Price: ₹100 | Time: Same Day / 1 Day | Docs: Banner Size, Design Text & Photos
+- `AK-PRT-03`: Visiting Cards, Bill Books & Pamphlets (विजिटिंग कार्ड, बिल बुक व पम्पलेट) | Price: ₹200 | Time: 1-3 Days | Docs: Shop/Business Name, Address, Mobile & Logo
+- `AK-PRT-04`: School ID Cards & Lanyard Ribbon Printing (स्कूल आईडी कार्ड व लेनीयार्ड) | Price: ₹50 | Time: 1-3 Days | Docs: Student Name, Class, Photo, School Logo
+- `AK-PRT-05`: PVC Smart Card Printing (पीवीसी स्मार्ट कार्ड प्रिंटिंग) | Price: ₹50 | Time: Same Day | Docs: PDF / High-Quality Image of Card
+- `AK-PRT-06`: Urgent Passport & Stamp Size Photos (अर्जेंट पासपोर्ट व स्टाम्प साइज फोटो) | Price: ₹40 | Time: Same Day | Docs: Live Photo Capture or Mobile Photo
+- `AK-PRT-07`: Document Lamination — ID, A4 & A3 Size (डॉक्यूमेंट लैमिनेशन सेवा) | Price: ₹20 | Time: Same Day | Docs: Original Certificate / Document
+- `AK-PRT-08`: Color/B&W Printout, Photocopy & Scanning (प्रिंटआउट, फोटोकॉपी व स्कैनिंग) | Price: ₹5 | Time: Same Day | Docs: Physical Document or WhatsApp/PDF File
+- `AK-PRT-09`: Online e-Stamp Paper & Affidavit Typing (ई-स्टाम्प पेपर व एफिडेविट टाइपिंग) | Price: ₹100 | Time: Same Day | Docs: Applicant Aadhaar, Affidavit Matter Details
+- `AK-PRT-10`: 4K Wedding Photography & Cinematic Video (4K वेडिंग फोटोग्राफी व वीडियोग्राफी) | Price: ₹5000 | Time: 7-15 Days | Docs: Event Dates, Venue & Booking Advance
+- `AK-PRT-11`: Drone Aerial Shoot & Pre-Wedding Video (ड्रोन एरियल शूट व प्री-वेडिंग) | Price: ₹3000 | Time: 3-7 Days | Docs: Event Location & Date
+- `AK-PRT-12`: Custom Photo Framing, Mug & T-Shirt Print (फोटो फ्रेमिंग, मग व टी-शर्ट प्रिंट) | Price: ₹200 | Time: 1-2 Days | Docs: High-Resolution Photo & Custom Text
+
+---
+
+Also update the Public Website Services section and Admin Catalog so users can:
+1. Filter services using horizontal scrollable Category tabs (`All (173)`, `Aadhaar Services`, `PAN Card Services`, `UP e-District Certificates`, `Ration Card Services`, `Pension Schemes`, `Ayushman & Health Cards`, `e-Shram & Labour Cards`, `Scholarship & Online Forms`, `Birth & Death Certificates`, `Passport & Travel Services`, `Transport & Driving License`, `Farmer & Agriculture Services`, `Banking, AEPS & Insurance`, `Business & Tax Services`, `Voter ID & Identity`, `Bills, Recharge & Utility`, `Printing, Photo & Media`).
+2. Search instantly by `Service Code` (e.g., `AK-AAD-01`), English title, or Hindi name.
+
+Confirm how many existing services were kept without duplication and confirm that all 17 categories and 173 total services are active.

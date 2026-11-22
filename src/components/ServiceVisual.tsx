@@ -47,7 +47,8 @@ import {
   Home,
   HeartHandshake,
   Tv,
-  Smartphone
+  Smartphone,
+  Globe
 } from 'lucide-react';
 import { ServiceItem } from '../types';
 
@@ -133,6 +134,7 @@ export const getCategoryDefaultIcon = (category: string = '', title: string = ''
     if (ic === 'scale') return Scale;
     if (ic === 'laptop') return Laptop;
     if (ic === 'wallet') return Wallet;
+    if (ic === 'globe') return Globe;
   }
 
   // 2. Doorstep Pickup & Drop Facility Check

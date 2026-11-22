@@ -114,3 +114,314 @@ body, header, nav, footer, .theme-transition {
 .group-marquee:hover .animate-marquee-smooth {
   animation-play-state: paused;
 }
+
+/* =========================================================================
+   PRINT STYLESHEET (SERVICE LIST & RATE CARD PRINTER-FRIENDLY LAYOUT)
+   ========================================================================= */
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  /* 1. Printer-Friendly Light Color Scheme Tokens (works in both Dark & Light modes) */
+  :root,
+  html,
+  html.dark,
+  html.light {
+    color-scheme: light !important;
+    --color-slate-950: #f8fafc;
+    --color-slate-900: #ffffff;
+    --color-slate-850: #f8fafc;
+    --color-slate-800: #ffffff;
+    --color-slate-700: #cbd5e1;
+    --color-slate-600: #94a3b8;
+    --color-slate-500: #475569;
+    --color-slate-400: #334155;
+    --color-slate-300: #1e293b;
+    --color-slate-200: #0f172a;
+    --color-slate-100: #0f172a;
+    --color-slate-50: #020617;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10pt !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  /* 2. Remove All Floating Elements, Sticky Chrome, Animations & Non-Print Controls */
+  .fixed,
+  .sticky,
+  header,
+  nav,
+  #flash-news-ticker-container,
+  #hero-banner-slider,
+  #ai-tools,
+  #track,
+  #upload-docs,
+  #testimonials,
+  #certificates,
+  #notices,
+  #home-pickup,
+  [role="tablist"],
+  [role="dialog"],
+  button:not(.print-keep),
+  input,
+  select,
+  textarea,
+  iframe,
+  video,
+  .no-print,
+  .print-hide {
+    display: none !important;
+  }
+
+  /* Show dedicated print-only letterhead */
+  .print-only-header {
+    display: flex !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-bottom: 2px solid #0f172a !important;
+    padding-bottom: 10px !important;
+    margin-bottom: 14px !important;
+  }
+
+  /* Targeted single-section print mode (when clicking Print Rate List / Print Service List) */
+  html[data-print-section="rates"] #home,
+  html[data-print-section="rates"] #services,
+  html[data-print-section="rates"] #about,
+  html[data-print-section="rates"] #contact,
+  html[data-print-section="rates"] section:not(#rates),
+  html[data-print-section="rates"] footer {
+    display: none !important;
+  }
+
+  html[data-print-section="services"] #home,
+  html[data-print-section="services"] #rates,
+  html[data-print-section="services"] #about,
+  html[data-print-section="services"] #contact,
+  html[data-print-section="services"] section:not(#services),
+  html[data-print-section="services"] footer {
+    display: none !important;
+  }
+
+  /* Hide decorative ambient blurs, glows, and marquee tracks */
+  [class*="blur-"],
+  .animate-pulse,
+  .animate-ping,
+  .animate-bounce,
+  .animate-marquee-smooth {
+    animation: none !important;
+  }
+
+  .pointer-events-none[class*="blur-"] {
+    display: none !important;
+  }
+
+  /* 3. Ink-Saving Surface, Gradient, Shadow & Border Resets */
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition: none !important;
+  }
+
+  section,
+  article,
+  footer,
+  div[class*="bg-slate-"],
+  div[class*="bg-gradient-"],
+  div[class*="bg-amber-950"],
+  div[class*="bg-indigo-950"],
+  div[class*="bg-emerald-950"],
+  div[class*="bg-rose-950"],
+  div[class*="bg-black"] {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+  }
+
+  section {
+    padding-top: 14px !important;
+    padding-bottom: 14px !important;
+    border-color: #cbd5e1 !important;
+    scroll-margin-top: 0 !important;
+  }
+
+  /* High-contrast readable text on white paper */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  strong,
+  .text-white,
+  .text-slate-100,
+  .text-slate-200 {
+    color: #0f172a !important;
+  }
+
+  p,
+  li,
+  span,
+  .text-slate-300,
+  .text-slate-400,
+  .text-slate-500 {
+    color: #334155 !important;
+  }
+
+  /* Printer-friendly semantic accents (high contrast for B&W and Color printers) */
+  .text-emerald-300,
+  .text-emerald-400 {
+    color: #065f46 !important;
+  }
+
+  .text-indigo-300,
+  .text-indigo-400,
+  .text-sky-400,
+  .text-cyan-400 {
+    color: #1e3a8a !important;
+  }
+
+  .text-amber-200,
+  .text-amber-300,
+  .text-amber-400 {
+    color: #78350f !important;
+  }
+
+  [class*="border-slate-"],
+  [class*="border-indigo-"],
+  [class*="border-emerald-"],
+  [class*="border-amber-"] {
+    border-color: #cbd5e1 !important;
+  }
+
+  /* 4. Clean Typography & Spacing for Section Headers */
+  #services h2,
+  #rates h2 {
+    font-size: 18pt !important;
+    line-height: 1.2 !important;
+    margin-bottom: 4px !important;
+    color: #0f172a !important;
+  }
+
+  #services .max-w-7xl,
+  #rates .max-w-7xl {
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* Un-truncate clamped text so full service descriptions & names print cleanly */
+  .line-clamp-2,
+  .line-clamp-3,
+  .truncate {
+    display: block !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: normal !important;
+    -webkit-line-clamp: unset !important;
+    -webkit-box-orient: initial !important;
+  }
+
+  /* 5. Service List (#services) Print Grid & Card Formatting */
+  #services-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  #services-grid > div {
+    background: #ffffff !important;
+    border: 1px solid #94a3b8 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  #services-grid > div [class*="bg-slate-950"],
+  #services-grid > div [class*="bg-slate-800"] {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+  }
+
+  /* Hide interactive action links inside service cards */
+  #services-grid a[href*="wa.me"],
+  #services-grid .border-t.border-slate-800 {
+    display: none !important;
+  }
+
+  /* 6. Rate Card (#rates) Clean Tabular Print Layout */
+  #rates .overflow-hidden.rounded-3xl {
+    border: 1.5px solid #475569 !important;
+    border-radius: 8px !important;
+    overflow: visible !important;
+  }
+
+  /* Force the Rate Card column header to appear even on narrow print widths */
+  #rates .hidden.sm\:grid {
+    display: grid !important;
+    grid-template-columns: 3fr 5fr 2fr 2fr !important;
+    background: #f1f5f9 !important;
+    border-bottom: 1.5px solid #475569 !important;
+    padding: 8px 12px !important;
+    color: #0f172a !important;
+    font-weight: 800 !important;
+  }
+
+  #rates .divide-y > div {
+    display: grid !important;
+    grid-template-columns: 3fr 5fr 2fr 2fr !important;
+    align-items: center !important;
+    padding: 7px 12px !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  #rates .divide-y > div:nth-child(even) {
+    background: #f8fafc !important;
+  }
+
+  #rates .divide-y > div:nth-child(odd) {
+    background: #ffffff !important;
+  }
+
+  #rates .divide-y > div .sm\:hidden {
+    display: none !important;
+  }
+
+  /* Badge borders in print */
+  #rates span[class*="rounded"],
+  #services span[class*="rounded"] {
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  /* Prevent orphan headings */
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}
+

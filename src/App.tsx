@@ -22,7 +22,8 @@ import {
   ServiceItem,
   RateItem,
   NoticeItem,
-  TestimonialItem
+  TestimonialItem,
+  CustomerPortalData
 } from './types';
 import {
   fetchSiteInfo,
@@ -55,6 +56,7 @@ import { CyberSafetyPage } from './components/CyberSafetyPage';
 import { AadhaarPickupDropModal } from './components/AadhaarPickupDropModal';
 import { HomePickupSection } from './components/HomePickupSection';
 import { HomePickupModal } from './components/HomePickupModal';
+import { CustomerPortalModal } from './components/CustomerPortalModal';
 import { useTheme } from './lib/theme';
 import { useLanguage, getLocalizedSiteInfo, getInitialLanguage } from './lib/language';
 
@@ -101,6 +103,8 @@ export function App() {
   const [currentView, setCurrentView] = useState<'home' | 'cyber-safety'>('home');
   const [showFirstVisitNotice, setShowFirstVisitNotice] = useState<boolean>(false);
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+  const [showCustomerPortal, setShowCustomerPortal] = useState<boolean>(false);
+  const [customerPortalData, setCustomerPortalData] = useState<CustomerPortalData | null>(null);
   const [selectedServiceModal, setSelectedServiceModal] = useState<ServiceItem | null>(null);
   const [showPickupDropModal, setShowPickupDropModal] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
@@ -270,9 +274,37 @@ export function App() {
     <div className={`min-h-screen flex flex-col selection:bg-indigo-600 selection:text-white font-['Plus_Jakarta_Sans',sans-serif] transition-colors ${
       theme === 'dark' ? 'bg-slate-900 text-slate-100' : 'bg-slate-50 text-slate-900'
     }`}>
+      {/* Print-Only Official Business Letterhead (Hidden on screen, visible when printing Service List or Rate Card) */}
+      <div className="hidden print-only-header items-center justify-between gap-4 pb-3 mb-4 border-b-2 border-slate-900">
+        <div className="flex items-center gap-3">
+          <img
+            src={siteInfo.logoUrl || siteInfo.primaryLogoUrl || '/logo.png'}
+            alt={siteInfo.businessName}
+            className="w-12 h-12 object-contain rounded-lg border border-slate-300"
+          />
+          <div>
+            <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">
+              {siteInfo.businessName}
+            </h1>
+            <p className="text-xs font-semibold text-slate-700">
+              {siteInfo.tagline}
+            </p>
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              {siteInfo.address} ({siteInfo.cityState} - {siteInfo.pincode})
+            </p>
+          </div>
+        </div>
+        <div className="text-right text-xs text-slate-800 space-y-0.5 shrink-0">
+          <div className="font-black">Helpline / Call: +91 {siteInfo.phone}</div>
+          <div className="font-bold">WhatsApp: +91 {siteInfo.whatsapp}</div>
+          {siteInfo.email && <div>{siteInfo.email}</div>}
+          <div className="text-[10px] text-slate-600">{siteInfo.openingHours}</div>
+        </div>
+      </div>
+
       {/* Emergency Alert Banner if Enabled in Admin Settings */}
       {siteInfo.enableEmergencyAlert && siteInfo.emergencyAlertText && (
-        <div className="bg-gradient-to-r from-rose-600 to-amber-600 text-white px-4 py-2 text-xs font-black text-center flex items-center justify-center gap-2 shadow-lg tracking-wide uppercase">
+        <div className="print:hidden bg-gradient-to-r from-rose-600 to-amber-600 text-white px-4 py-2 text-xs font-black text-center flex items-center justify-center gap-2 shadow-lg tracking-wide uppercase">
           <Sparkles className="w-4 h-4 shrink-0 animate-pulse" />
           <span>{siteInfo.emergencyAlertText}</span>
         </div>
@@ -284,6 +316,9 @@ export function App() {
         activeSection={currentView === 'cyber-safety' ? 'cyber-safety' : activeSection}
         onNavigate={handleNavigate}
         onOpenAdmin={() => setShowAdminModal(true)}
+        onOpenCustomerPortal={() => setShowCustomerPortal(true)}
+        isCustomerLoggedIn={Boolean(customerPortalData)}
+        customerName={customerPortalData?.customer.name}
         theme={theme}
         onToggleTheme={toggleTheme}
         language={language}
@@ -326,7 +361,7 @@ export function App() {
 
           {/* 3.2. Homepage Cyber Fraud Safety Awareness Alert Card/Banner */}
           {siteInfo.showCyberSafetyBanner !== false && (
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-4 mb-6 relative z-20">
+            <div className="print:hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-4 mb-6 relative z-20">
               <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-indigo-950/80 border border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-md flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
                   <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
@@ -444,7 +479,7 @@ export function App() {
       {/* =========================================================================
           FLOATING QUICK-ACTION HUB (CALL NOW + WHATSAPP ON LEFT)
       ========================================================================= */}
-      <div className="fixed bottom-5 left-4 sm:left-6 z-40 flex flex-col items-start gap-2.5">
+      <div className="print:hidden fixed bottom-5 left-4 sm:left-6 z-40 flex flex-col items-start gap-2.5">
         {/* Floating Pickup & Drop Facility Button */}
         <button
           onClick={() => setShowPickupDropModal(true)}
@@ -563,7 +598,7 @@ export function App() {
       {showBackToTop && (
         <button
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-24 right-5 z-40 p-3 rounded-full bg-slate-800/90 hover:bg-slate-700 text-white shadow-lg border border-slate-700 hover:scale-110 active:scale-95 transition-all cursor-pointer backdrop-blur-sm"
+          className="print:hidden fixed bottom-24 right-5 z-40 p-3 rounded-full bg-slate-800/90 hover:bg-slate-700 text-white shadow-lg border border-slate-700 hover:scale-110 active:scale-95 transition-all cursor-pointer backdrop-blur-sm"
           aria-label="Back to top"
         >
           <ChevronUp className="w-4 h-4" />
@@ -579,7 +614,7 @@ export function App() {
           FIRST-VISIT DISMISSIBLE SAFETY NOTICE
       ========================================================================= */}
       {showFirstVisitNotice && (
-        <div className="fixed bottom-24 right-4 sm:right-6 max-w-sm sm:max-w-md bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 shadow-2xl backdrop-blur-md z-40 animate-in slide-in-from-bottom-5">
+        <div className="print:hidden fixed bottom-24 right-4 sm:right-6 max-w-sm sm:max-w-md bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 shadow-2xl backdrop-blur-md z-40 animate-in slide-in-from-bottom-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
@@ -622,6 +657,18 @@ export function App() {
         </div>
       )}
 
+
+      {/* =========================================================================
+          DEDICATED CUSTOMER PORTAL & DIGITAL DOCUMENT LOCKER MODAL
+      ========================================================================= */}
+      <CustomerPortalModal
+        isOpen={showCustomerPortal}
+        onClose={() => setShowCustomerPortal(false)}
+        siteInfo={siteInfo}
+        portalData={customerPortalData}
+        onPortalDataChange={setCustomerPortalData}
+        onNavigateToTokenTracker={() => handleNavigate('track')}
+      />
 
       {/* =========================================================================
           ADMIN PANEL MODAL OVERLAY (PIN AUTHENTICATED)

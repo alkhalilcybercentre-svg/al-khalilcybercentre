@@ -20,7 +20,8 @@ import {
   ImageToVideoStartResponse,
   ImageToVideoStatusResponse,
   HomePickupRequest,
-  PickupStatus
+  PickupStatus,
+  CustomerPortalData
 } from '../types';
 
 const ADMIN_TOKEN_KEY = 'alkhalil_admin_token';
@@ -182,12 +183,17 @@ export async function fetchRates(): Promise<RateItem[]> {
   return json.data;
 }
 
-export async function trackWorkJob(trackingCode: string): Promise<WorkJob> {
-  const clean = encodeURIComponent(trackingCode.trim().toUpperCase());
-  const res = await fetch(`/api/track/${clean}`);
+export async function trackWorkJob(trackingCode: string, mobile: string): Promise<WorkJob> {
+  const cleanCode = trackingCode.trim().toUpperCase();
+  const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+  const res = await fetch('/api/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: cleanCode, mobile: cleanMobile })
+  });
   const json = await res.json();
   if (!res.ok) {
-    throw new Error(json.error || 'Work tracking ID not found');
+    throw new Error(json.error || 'Work tracking ID and mobile number did not match any record');
   }
   return json.data;
 }
@@ -1120,6 +1126,157 @@ export async function generateAdminHomePickupVoice(
     'Failed to synthesize follow-up voice speech'
   );
   return data;
+}
+
+// ==========================================
+// ADMIN COMPLETED DOCUMENT UPLOAD (WORK ORDERS)
+// ==========================================
+
+export async function uploadAdminCompletedDoc(file: File): Promise<{
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  filePath: string;
+  uploadedAt: string;
+}> {
+  const formData = new FormData();
+  formData.append('document', file);
+  const res = await fetch('/api/admin/upload-completed-doc', {
+    method: 'POST',
+    headers: {
+      ...authHeader()
+    },
+    body: formData
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'Failed to upload completed document');
+  }
+  return json.data;
+}
+
+export async function downloadAdminCompletedJobDoc(jobId: string, fallbackName = 'completed-document.pdf'): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/completed-doc?download=true`, {
+    headers: {
+      ...authHeader()
+    }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Document download failed' }));
+    throw new Error(err.error || 'Document download failed');
+  }
+  const blob = await res.blob();
+  return { blob, filename: fallbackName };
+}
+
+// ==========================================
+// CUSTOMER PORTAL AUTH & DIGITAL DOCUMENT LOCKER
+// (Session token stored strictly in JS memory, never localStorage)
+// ==========================================
+
+let customerSessionToken: string | null = null;
+
+export const getCustomerToken = (): string | null => customerSessionToken;
+
+export const setCustomerToken = (token: string | null) => {
+  customerSessionToken = token;
+};
+
+const CUSTOMER_STORAGE_KEYS = [
+  'customerSessionToken',
+  'customer_token',
+  'customerToken',
+  'customerMobile',
+  'customerTokenNumber',
+  'alkhalil_customer_session',
+  'alkhalil_customer_mobile',
+  'alkhalil_customer_token',
+  'alkhalil_customer_portal'
+];
+
+export const clearCustomerBrowserStorage = () => {
+  setCustomerToken(null);
+  if (typeof window === 'undefined') return;
+  try {
+    CUSTOMER_STORAGE_KEYS.forEach((k) => {
+      window.localStorage?.removeItem(k);
+      window.sessionStorage?.removeItem(k);
+    });
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
+export async function customerLogin(
+  mobile: string,
+  tokenNumber: string
+): Promise<{ token: string; data: CustomerPortalData }> {
+  const res = await fetch('/api/customer/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mobile: mobile.replace(/\D/g, '').slice(-10),
+      tokenNumber: tokenNumber.trim().toUpperCase()
+    })
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success || !json.token) {
+    throw new Error(json.error || 'लॉगिन असफल रहा। कृपया सही मोबाइल नंबर और टोकन नंबर दर्ज करें।');
+  }
+  setCustomerToken(json.token);
+  return { token: json.token, data: json.data };
+}
+
+export async function customerLogout(): Promise<void> {
+  const token = getCustomerToken();
+  clearCustomerBrowserStorage();
+  if (!token) return;
+  try {
+    await fetch('/api/customer/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+  } catch {
+    // ignore network failure on logout cleanup
+  }
+}
+
+export async function fetchCustomerPortalData(): Promise<CustomerPortalData> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new Error('Customer session expired. Please sign in again.');
+  }
+  const res = await fetch('/api/customer/portal-data', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    if (res.status === 401) setCustomerToken(null);
+    throw new Error(json.error || 'Failed to load customer portal data.');
+  }
+  return json.data;
+}
+
+export async function downloadCustomerDocument(
+  jobId: string,
+  fallbackName = 'document.pdf'
+): Promise<{ blob: Blob; filename: string }> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new Error('कृपया पहले Customer Portal में लॉगिन करें।');
+  }
+  const res = await fetch(`/api/customer/download-doc/${encodeURIComponent(jobId)}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Document download blocked.' }));
+    throw new Error(err.error || 'Document download failed.');
+  }
+  const blob = await res.blob();
+  const disp = res.headers.get('Content-Disposition') || '';
+  const match = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="([^"]+)"/i);
+  const resolvedName = match ? decodeURIComponent(match[1]) : fallbackName;
+  return { blob, filename: resolvedName };
 }
 
 

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import { syncMasterCatalogServices } from './masterCatalog';
 
 export interface SiteInfo {
   // Business Information
@@ -175,11 +176,18 @@ export interface RateItem {
 
 export type JobStatus = 'Received' | 'Processing' | 'Pending' | 'Ready' | 'Completed' | 'On Hold';
 
+export interface StatusHistoryItem {
+  status: JobStatus;
+  timestamp: string;
+  note?: string;
+}
+
 export interface WorkJob {
   id: string;
   trackingCode: string; // e.g. AK-94821
   customerName: string;
   customerMobile: string;
+  customerEmail?: string;
   serviceName: string;
   serviceCode?: string;
   serviceId?: string;
@@ -188,9 +196,26 @@ export interface WorkJob {
   chargeBreakdown?: ServiceChargeItem[];
   status: JobStatus;
   statusNotes: string;
+  statusHistory?: StatusHistoryItem[];
   estimatedDelivery?: string;
   priceTotal?: string;
   amountPaid?: string;
+  docsTotal?: number;
+  docsReceived?: number;
+  docsPendingNote?: string;
+  totalAmount?: number;
+  paidAmount?: number;
+  pendingAmount?: number;
+  paymentStatus?: string;
+  onHoldReason?: string;
+  completedDocFileName?: string;
+  completedDocOriginalName?: string;
+  completedDocMimeType?: string;
+  completedDocFilePath?: string;
+  completedDocUploadedAt?: string;
+  digitalLockerShieldActive?: boolean;
+  digitalLockerFee?: number;
+  digitalLockerStatus?: 'Active Shield' | 'Not Active';
   createdAt: string;
   updatedAt: string;
 }
@@ -305,6 +330,7 @@ export interface DatabaseSchema {
   faqs: BotFAQItem[];
   chatbotConfig: ChatbotConfig;
   homePickupRequests?: HomePickupRequest[];
+  masterCatalogSynced?: number;
 }
 
 export const DATA_DIR = path.join(process.cwd(), 'data');
@@ -313,11 +339,12 @@ const PIN_BACKUP_FILE = path.join(DATA_DIR, 'admin_pin.json');
 export const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 export const BANNER_UPLOADS_DIR = path.join(UPLOADS_DIR, 'banners');
 export const DOCS_UPLOADS_DIR = path.join(UPLOADS_DIR, 'docs');
+export const COMPLETED_DOCS_DIR = path.join(UPLOADS_DIR, 'completed_docs');
 export const CERTIFICATES_UPLOADS_DIR = path.join(UPLOADS_DIR, 'certificates');
 export const BRANDING_UPLOADS_DIR = path.join(UPLOADS_DIR, 'branding');
 
 // Ensure required directories exist
-[DATA_DIR, UPLOADS_DIR, BANNER_UPLOADS_DIR, DOCS_UPLOADS_DIR, CERTIFICATES_UPLOADS_DIR, BRANDING_UPLOADS_DIR].forEach((dir) => {
+[DATA_DIR, UPLOADS_DIR, BANNER_UPLOADS_DIR, DOCS_UPLOADS_DIR, COMPLETED_DOCS_DIR, CERTIFICATES_UPLOADS_DIR, BRANDING_UPLOADS_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -1173,12 +1200,40 @@ const initialDatabase: DatabaseSchema = {
       trackingCode: 'AK-59124',
       customerName: 'Mohammad Imran',
       customerMobile: '9876543210',
+      customerEmail: 'imran@example.com',
       serviceName: 'Aadhaar Address Update & PVC Card Print',
       status: 'Ready',
-      statusNotes: 'Your PVC Smart Card is printed and ready for pickup from our counter.',
+      statusNotes: 'आपका कार्ड/प्रमाण पत्र तैयार है, सेंटर से प्राप्त करें',
+      statusHistory: [
+        {
+          status: 'Received',
+          timestamp: new Date(Date.now() - 36 * 3600 * 1000).toISOString(),
+          note: 'आपके दस्तावेज़ प्राप्त हो गए हैं'
+        },
+        {
+          status: 'Processing',
+          timestamp: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+          note: 'आवेदन पोर्टल पर प्रोसेस किया जा रहा है'
+        },
+        {
+          status: 'Ready',
+          timestamp: new Date(Date.now() - 2 * 3600 * 1000).toISOString(),
+          note: 'आपका कार्ड/प्रमाण पत्र तैयार है, सेंटर से प्राप्त करें'
+        }
+      ],
       estimatedDelivery: 'Ready for Pickup',
       priceTotal: '₹80',
       amountPaid: '₹80',
+      docsTotal: 2,
+      docsReceived: 2,
+      docsPendingNote: 'सभी दस्तावेज़ प्राप्त हो चुके हैं',
+      totalAmount: 80,
+      paidAmount: 80,
+      pendingAmount: 0,
+      paymentStatus: 'Paid',
+      digitalLockerShieldActive: true,
+      digitalLockerFee: 49,
+      digitalLockerStatus: 'Active Shield',
       createdAt: new Date(Date.now() - 36 * 3600 * 1000).toISOString(),
       updatedAt: new Date(Date.now() - 2 * 3600 * 1000).toISOString()
     },
@@ -1187,12 +1242,45 @@ const initialDatabase: DatabaseSchema = {
       trackingCode: 'AK-78210',
       customerName: 'Rajesh Kumar',
       customerMobile: '9837123456',
+      customerEmail: 'rajesh@example.com',
       serviceName: 'UP Police Constable Online Application Form',
       status: 'Completed',
-      statusNotes: 'Form submitted successfully. Confirmation slip & fee receipt handed over.',
+      statusNotes: 'आपका काम पूरा हो चुका है और रसीद प्राप्त कर ली गई है।',
+      statusHistory: [
+        {
+          status: 'Received',
+          timestamp: new Date(Date.now() - 4 * 86400 * 1000).toISOString(),
+          note: 'आपके दस्तावेज़ प्राप्त हो गए हैं'
+        },
+        {
+          status: 'Processing',
+          timestamp: new Date(Date.now() - 3.6 * 86400 * 1000).toISOString(),
+          note: 'ऑनलाइन फॉर्म भरा जा रहा है'
+        },
+        {
+          status: 'Ready',
+          timestamp: new Date(Date.now() - 3.2 * 86400 * 1000).toISOString(),
+          note: 'प्रिंट आउट और रसीद तैयार है'
+        },
+        {
+          status: 'Completed',
+          timestamp: new Date(Date.now() - 3 * 86400 * 1000).toISOString(),
+          note: 'आपका काम पूरा हो चुका है और रसीद प्राप्त कर ली गई है।'
+        }
+      ],
       estimatedDelivery: 'Completed',
       priceTotal: '₹100',
       amountPaid: '₹100',
+      docsTotal: 4,
+      docsReceived: 4,
+      docsPendingNote: 'सभी दस्तावेज़ पूर्ण',
+      totalAmount: 100,
+      paidAmount: 100,
+      pendingAmount: 0,
+      paymentStatus: 'Paid',
+      digitalLockerShieldActive: false,
+      digitalLockerFee: 49,
+      digitalLockerStatus: 'Not Active',
       createdAt: new Date(Date.now() - 4 * 86400 * 1000).toISOString(),
       updatedAt: new Date(Date.now() - 3 * 86400 * 1000).toISOString()
     },
@@ -1201,12 +1289,32 @@ const initialDatabase: DatabaseSchema = {
       trackingCode: 'AK-39148',
       customerName: 'Arif Khan',
       customerMobile: '9259837361',
+      customerEmail: 'arif@example.com',
       serviceName: 'Wedding Card Printing (400 Units)',
       status: 'Processing',
-      statusNotes: 'Printing under progress on offset machine. Binding & packing in progress.',
+      statusNotes: 'आपका काम प्रोसेसिंग में है। प्रिंटिंग और पैकिंग चल रही है।',
+      statusHistory: [
+        {
+          status: 'Received',
+          timestamp: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+          note: 'कार्ड ऑर्डर और एडवांस प्राप्त हुआ'
+        },
+        {
+          status: 'Processing',
+          timestamp: new Date(Date.now() - 1 * 3600 * 1000).toISOString(),
+          note: 'आपका काम प्रोसेसिंग में है। प्रिंटिंग और पैकिंग चल रही है।'
+        }
+      ],
       estimatedDelivery: 'Tomorrow, 4:00 PM',
       priceTotal: '₹4,800',
       amountPaid: '₹2,000 Advance',
+      docsTotal: 2,
+      docsReceived: 2,
+      docsPendingNote: 'डिज़ाइन और विवरण स्वीकृत',
+      totalAmount: 4800,
+      paidAmount: 2000,
+      pendingAmount: 2800,
+      paymentStatus: 'Half Advance Pending',
       createdAt: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
       updatedAt: new Date(Date.now() - 1 * 3600 * 1000).toISOString()
     }
@@ -1517,8 +1625,8 @@ class DatabaseManager {
             ...this.data.services[pickupIdx],
             serviceCode: 'HOME-PICKUP-001',
             title: 'Home Pickup & Drop Service',
-            category: 'JAN SEVA / CSC SERVICE',
-            subcategory: 'Home Assistance Services',
+            category: 'Aadhaar Services',
+            subcategory: 'Doorstep Pickup & Drop',
             imageUrl: '/src/assets/images/home_pickup_service_1790884351690.jpg',
             priceStartingFrom: 'FREE for Senior Citizens',
             shortDescription: 'घर से Pickup, Al Khalil Cyber Centre पर आवश्यक सेवा और काम पूरा होने के बाद घर वापस Drop की सुविधा।',
@@ -1527,7 +1635,22 @@ class DatabaseManager {
             active: true
           };
         } else {
-          this.data.services.push(homePickupDefault);
+          this.data.services.push({
+            ...homePickupDefault,
+            category: 'Aadhaar Services',
+            subcategory: 'Doorstep Pickup & Drop'
+          });
+        }
+
+        // Non-destructively merge the 17-Category Master Catalog once (preserving all existing services without duplicates)
+        if (!parsed.masterCatalogSynced) {
+          const syncRes = syncMasterCatalogServices(this.data.services);
+          this.data.services = syncRes.services;
+          this.data.masterCatalogSynced = 1;
+          console.log(
+            `Master Catalog sync complete: kept ${syncRes.keptCount} existing services (${syncRes.mappedExistingCount} mapped cleanly), added ${syncRes.addedCount} new services, total = ${syncRes.services.length}.`
+          );
+          this.save();
         }
       } else {
         if (backupAuth && backupAuth.pinHash) {
@@ -1537,6 +1660,9 @@ class DatabaseManager {
             failedAttempts: 0
           };
         }
+        const syncRes = syncMasterCatalogServices(this.data.services);
+        this.data.services = syncRes.services;
+        this.data.masterCatalogSynced = 1;
         this.save();
       }
       this.isLoaded = true;
@@ -2062,8 +2188,37 @@ class DatabaseManager {
   }
 
   // Work Tracking
+  private ensureStatusHistory(job: WorkJob): StatusHistoryItem[] {
+    if (Array.isArray(job.statusHistory) && job.statusHistory.length > 0) {
+      return job.statusHistory;
+    }
+    const createdTs = job.createdAt || new Date().toISOString();
+    const updatedTs = job.updatedAt || createdTs;
+    const history: StatusHistoryItem[] = [];
+    if (job.status !== 'Received' && updatedTs !== createdTs) {
+      history.push({ status: 'Received', timestamp: createdTs, note: 'Work order token created' });
+    }
+    history.push({
+      status: job.status,
+      timestamp: updatedTs,
+      note: job.statusNotes || undefined
+    });
+    return history;
+  }
+
   public getJobs(): WorkJob[] {
-    return [...this.data.jobs].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    return [...this.data.jobs]
+      .map((j) => ({
+        ...j,
+        statusHistory: this.ensureStatusHistory(j)
+      }))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
+  public getJobById(id: string): WorkJob | undefined {
+    const cleanId = id.trim();
+    const job = this.data.jobs.find((j) => j.id === cleanId);
+    return job ? { ...job, statusHistory: this.ensureStatusHistory(job) } : undefined;
   }
 
   public findJobByCode(code: string): WorkJob | undefined {
@@ -2071,59 +2226,244 @@ class DatabaseManager {
     return this.data.jobs.find((j) => j.trackingCode.toUpperCase() === clean);
   }
 
+  public findJobByCodeAndMobile(code: string, mobile: string): WorkJob | undefined {
+    const cleanCode = code.trim().toUpperCase();
+    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (!cleanCode || cleanMobile.length < 10) return undefined;
+    return this.data.jobs.find((j) => {
+      const jobCode = j.trackingCode.trim().toUpperCase();
+      const jobMobile = (j.customerMobile || '').replace(/\D/g, '').slice(-10);
+      return (
+        (jobCode === cleanCode || jobCode.replace('-', '') === cleanCode.replace('-', '')) &&
+        jobMobile === cleanMobile
+      );
+    });
+  }
+
+  public findJobsByMobile(mobile: string): WorkJob[] {
+    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (cleanMobile.length < 10) return [];
+    return this.data.jobs
+      .filter((j) => {
+        const jobMobile = (j.customerMobile || '').replace(/\D/g, '').slice(-10);
+        return jobMobile === cleanMobile;
+      })
+      .map((j) => ({
+        ...j,
+        statusHistory: this.ensureStatusHistory(j)
+      }))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
+  public findJobsForCustomer(email: string, mobile: string): WorkJob[] {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (!cleanEmail || cleanMobile.length < 10) return [];
+    return this.data.jobs
+      .filter((j) => {
+        const jobMobile = (j.customerMobile || '').replace(/\D/g, '').slice(-10);
+        const jobEmail = (j.customerEmail || '').trim().toLowerCase();
+        // Mobile must match; if customerEmail is recorded on job, it must also match
+        return jobMobile === cleanMobile && (!jobEmail || jobEmail === cleanEmail);
+      })
+      .map((j) => ({
+        ...j,
+        statusHistory: this.ensureStatusHistory(j)
+      }))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
   public saveJob(job: Partial<WorkJob> & { customerName: string; serviceName: string }): WorkJob {
     let saved: WorkJob;
     const now = new Date().toISOString();
+
+    const toNum = (val: unknown): number | undefined => {
+      if (val === undefined || val === null || val === '') return undefined;
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    };
+
+    const totalNum = toNum(job.totalAmount);
+    const paidNum = toNum(job.paidAmount);
+    const pendingNum =
+      toNum(job.pendingAmount) !== undefined
+        ? toNum(job.pendingAmount)
+        : totalNum !== undefined && paidNum !== undefined
+        ? Math.max(0, totalNum - paidNum)
+        : undefined;
+
+    const computedPriceTotal =
+      job.priceTotal !== undefined && job.priceTotal !== ''
+        ? job.priceTotal
+        : totalNum !== undefined
+        ? `₹${totalNum.toLocaleString('en-IN')}`
+        : '';
+
+    const computedAmountPaid =
+      job.amountPaid !== undefined && job.amountPaid !== ''
+        ? job.amountPaid
+        : paidNum !== undefined
+        ? `₹${paidNum.toLocaleString('en-IN')}`
+        : '';
+
+    const sanitizeNote = (n?: string) => (n ? String(n).trim() : undefined);
+    const cleanEmail = job.customerEmail !== undefined ? String(job.customerEmail || '').trim().toLowerCase() : undefined;
+    const resolveShieldActive = (incomingActive?: boolean, incomingStatus?: string, fallbackActive = false): boolean => {
+      if (incomingActive !== undefined) return Boolean(incomingActive);
+      if (incomingStatus === 'Active Shield') return true;
+      if (incomingStatus === 'Not Active') return false;
+      return fallbackActive;
+    };
+
     if (job.id) {
       const idx = this.data.jobs.findIndex((j) => j.id === job.id);
       if (idx !== -1) {
+        const existing = this.data.jobs[idx];
+        const nextStatus: JobStatus = job.status || existing.status || 'Received';
+        const nextNotes = job.statusNotes !== undefined ? job.statusNotes : existing.statusNotes;
+        const history = [...this.ensureStatusHistory(existing)];
+
+        if (nextStatus !== existing.status) {
+          history.push({
+            status: nextStatus,
+            timestamp: now,
+            note: sanitizeNote(nextNotes)
+          });
+        }
+
+        const shieldActive = resolveShieldActive(
+          job.digitalLockerShieldActive,
+          job.digitalLockerStatus,
+          Boolean(existing.digitalLockerShieldActive || existing.digitalLockerStatus === 'Active Shield')
+        );
+        const lockerFee = toNum(job.digitalLockerFee) ?? existing.digitalLockerFee ?? 49;
+
+        const { statusHistory: _ignoredClientHistory, ...restJob } = job;
         this.data.jobs[idx] = {
-          ...this.data.jobs[idx],
-          ...job,
+          ...existing,
+          ...restJob,
+          trackingCode: (job.trackingCode || existing.trackingCode).trim().toUpperCase(),
+          customerMobile: (job.customerMobile ?? existing.customerMobile ?? '').trim(),
+          customerEmail: cleanEmail !== undefined ? cleanEmail : existing.customerEmail,
+          status: nextStatus,
+          statusNotes: nextNotes,
+          statusHistory: history,
+          docsTotal: toNum(job.docsTotal) ?? existing.docsTotal,
+          docsReceived: toNum(job.docsReceived) ?? existing.docsReceived,
+          docsPendingNote: job.docsPendingNote ?? existing.docsPendingNote,
+          totalAmount: totalNum ?? existing.totalAmount,
+          paidAmount: paidNum ?? existing.paidAmount,
+          pendingAmount: pendingNum ?? existing.pendingAmount,
+          paymentStatus: job.paymentStatus ?? existing.paymentStatus,
+          onHoldReason: job.onHoldReason ?? existing.onHoldReason,
+          priceTotal: computedPriceTotal || existing.priceTotal,
+          amountPaid: computedAmountPaid || existing.amountPaid,
+          completedDocFileName: job.completedDocFileName !== undefined ? job.completedDocFileName : existing.completedDocFileName,
+          completedDocOriginalName: job.completedDocOriginalName !== undefined ? job.completedDocOriginalName : existing.completedDocOriginalName,
+          completedDocMimeType: job.completedDocMimeType !== undefined ? job.completedDocMimeType : existing.completedDocMimeType,
+          completedDocFilePath: job.completedDocFilePath !== undefined ? job.completedDocFilePath : existing.completedDocFilePath,
+          completedDocUploadedAt: job.completedDocUploadedAt !== undefined ? job.completedDocUploadedAt : existing.completedDocUploadedAt,
+          digitalLockerShieldActive: shieldActive,
+          digitalLockerFee: lockerFee,
+          digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
           updatedAt: now
         };
         saved = this.data.jobs[idx];
       } else {
-        const trackingCode = job.trackingCode || `AK-${Math.floor(10000 + Math.random() * 90000)}`;
+        const trackingCode = (job.trackingCode || `AK-${Math.floor(10000 + Math.random() * 90000)}`).trim().toUpperCase();
+        const initialStatus: JobStatus = job.status || 'Received';
+        const initialNotes = job.statusNotes || 'आपके दस्तावेज़ प्राप्त हो गए हैं';
+        const shieldActive = resolveShieldActive(job.digitalLockerShieldActive, job.digitalLockerStatus, false);
         saved = {
           id: job.id,
           trackingCode,
-          customerName: job.customerName,
-          customerMobile: job.customerMobile || '',
-          serviceName: job.serviceName,
+          customerName: job.customerName.trim(),
+          customerMobile: (job.customerMobile || '').trim(),
+          customerEmail: cleanEmail || '',
+          serviceName: job.serviceName.trim(),
           serviceCode: job.serviceCode || '',
           serviceId: job.serviceId || '',
           govtFee: job.govtFee,
           centreCharges: job.centreCharges,
           chargeBreakdown: job.chargeBreakdown || [],
-          status: job.status || 'Received',
-          statusNotes: job.statusNotes || 'Work received and registered.',
+          status: initialStatus,
+          statusNotes: initialNotes,
+          statusHistory: [
+            {
+              status: initialStatus,
+              timestamp: now,
+              note: sanitizeNote(initialNotes)
+            }
+          ],
           estimatedDelivery: job.estimatedDelivery || '1 - 2 Days',
-          priceTotal: job.priceTotal || '',
-          amountPaid: job.amountPaid || '',
+          priceTotal: computedPriceTotal,
+          amountPaid: computedAmountPaid,
+          docsTotal: toNum(job.docsTotal),
+          docsReceived: toNum(job.docsReceived),
+          docsPendingNote: job.docsPendingNote || '',
+          totalAmount: totalNum,
+          paidAmount: paidNum,
+          pendingAmount: pendingNum,
+          paymentStatus: job.paymentStatus || 'Unpaid',
+          onHoldReason: job.onHoldReason || '',
+          completedDocFileName: job.completedDocFileName || '',
+          completedDocOriginalName: job.completedDocOriginalName || '',
+          completedDocMimeType: job.completedDocMimeType || '',
+          completedDocFilePath: job.completedDocFilePath || '',
+          completedDocUploadedAt: job.completedDocUploadedAt || '',
+          digitalLockerShieldActive: shieldActive,
+          digitalLockerFee: toNum(job.digitalLockerFee) ?? 49,
+          digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
           createdAt: now,
           updatedAt: now
         };
         this.data.jobs.unshift(saved);
       }
     } else {
-      const trackingCode = job.trackingCode || `AK-${Math.floor(10000 + Math.random() * 90000)}`;
+      const trackingCode = (job.trackingCode || `AK-${Math.floor(10000 + Math.random() * 90000)}`).trim().toUpperCase();
+      const initialStatus: JobStatus = job.status || 'Received';
+      const initialNotes = job.statusNotes || 'आपके दस्तावेज़ प्राप्त हो गए हैं';
+      const shieldActive = resolveShieldActive(job.digitalLockerShieldActive, job.digitalLockerStatus, false);
       saved = {
         id: `job-${Date.now()}`,
         trackingCode,
-        customerName: job.customerName,
-        customerMobile: job.customerMobile || '',
-        serviceName: job.serviceName,
+        customerName: job.customerName.trim(),
+        customerMobile: (job.customerMobile || '').trim(),
+        customerEmail: cleanEmail || '',
+        serviceName: job.serviceName.trim(),
         serviceCode: job.serviceCode || '',
         serviceId: job.serviceId || '',
         govtFee: job.govtFee,
         centreCharges: job.centreCharges,
         chargeBreakdown: job.chargeBreakdown || [],
-        status: job.status || 'Received',
-        statusNotes: job.statusNotes || 'Work received and registered in system.',
+        status: initialStatus,
+        statusNotes: initialNotes,
+        statusHistory: [
+          {
+            status: initialStatus,
+            timestamp: now,
+            note: sanitizeNote(initialNotes)
+          }
+        ],
         estimatedDelivery: job.estimatedDelivery || '1 - 2 Days',
-        priceTotal: job.priceTotal || '',
-        amountPaid: job.amountPaid || '',
+        priceTotal: computedPriceTotal,
+        amountPaid: computedAmountPaid,
+        docsTotal: toNum(job.docsTotal),
+        docsReceived: toNum(job.docsReceived),
+        docsPendingNote: job.docsPendingNote || '',
+        totalAmount: totalNum,
+        paidAmount: paidNum,
+        pendingAmount: pendingNum,
+        paymentStatus: job.paymentStatus || 'Unpaid',
+        onHoldReason: job.onHoldReason || '',
+        completedDocFileName: job.completedDocFileName || '',
+        completedDocOriginalName: job.completedDocOriginalName || '',
+        completedDocMimeType: job.completedDocMimeType || '',
+        completedDocFilePath: job.completedDocFilePath || '',
+        completedDocUploadedAt: job.completedDocUploadedAt || '',
+        digitalLockerShieldActive: shieldActive,
+        digitalLockerFee: toNum(job.digitalLockerFee) ?? 49,
+        digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
         createdAt: now,
         updatedAt: now
       };

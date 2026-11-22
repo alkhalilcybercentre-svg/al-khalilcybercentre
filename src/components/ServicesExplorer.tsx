@@ -24,7 +24,17 @@ import {
   Coins,
   Printer,
   Camera,
-  RotateCcw
+  RotateCcw,
+  Users,
+  HeartPulse,
+  HardHat,
+  GraduationCap,
+  BookOpen,
+  Car,
+  Sprout,
+  Landmark,
+  Building2,
+  Vote
 } from 'lucide-react';
 import { ServiceItem, SiteInfo } from '../types';
 import { ServiceVisual } from './ServiceVisual';
@@ -52,113 +62,162 @@ const PREDEFINED_TABS: CategoryTabDefinition[] = [
     label: 'All Services',
     shortLabel: 'All',
     icon: Layers,
-    description: 'Complete master catalogue of official CSC Jan Seva, Aadhaar, government certificates, bill payments, printing and media services.',
+    description:
+      'Complete 17-Category Master Catalog of CSC Jan Seva, Aadhaar, PAN, UP e-District, Ration Card, Pension, Ayushman, Travel, RTO, Banking, Printing & 4K Media services.',
     matcher: () => true
   },
   {
-    id: 'AADHAAR',
+    id: 'Aadhaar Services',
     label: 'Aadhaar Services',
-    shortLabel: 'Aadhaar',
+    shortLabel: 'Aadhaar Services',
     icon: Fingerprint,
-    description: 'UIDAI new enrollment, biometric updates, demographic corrections, and Aadhaar doorstep pickup & PVC card delivery facility.',
-    matcher: (s) =>
-      (s.serviceCode && s.serviceCode.startsWith('AAD-')) ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('aadhaar')) ||
-      s.title.toLowerCase().includes('aadhaar')
+    description:
+      'UIDAI enrollment, biometric & demographic updates, e-Aadhaar download, PVC card, NPCI seeding & doorstep pickup/drop.',
+    matcher: (s) => s.category === 'Aadhaar Services'
   },
   {
-    id: 'EDISTRICT',
-    label: 'E-District & Certificates',
-    shortLabel: 'E-District',
-    icon: FileCheck,
-    description: 'Authorized UP e-District revenue certificates: Income, Caste, Domicile, EWS, Haisiyat, UDID Disability & Marriage Registration.',
-    matcher: (s) =>
-      (s.serviceCode && (s.serviceCode.startsWith('ED-') || s.serviceCode.startsWith('GOV-'))) ||
-      (s.subcategory &&
-        (s.subcategory.toLowerCase().includes('district') ||
-          s.subcategory.toLowerCase().includes('certificate') ||
-          s.subcategory.toLowerCase().includes('marriage'))) ||
-      s.title.toLowerCase().includes('certificate') ||
-      s.title.toLowerCase().includes('praman patra')
-  },
-  {
-    id: 'PAN',
+    id: 'PAN Card Services',
     label: 'PAN Card Services',
-    shortLabel: 'PAN Card',
+    shortLabel: 'PAN Card Services',
     icon: CreditCard,
-    description: 'Authorized NSDL & UTI new PAN card application, e-PAN generation, demographic corrections and physical PVC card reprints.',
-    matcher: (s) =>
-      (s.serviceCode && s.serviceCode.startsWith('PAN-')) ||
-      s.title.toLowerCase().includes('pan card') ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('pan'))
+    description:
+      'NSDL & UTIITSL new PAN card, instant e-PAN, minor/firm PAN, corrections, reprints & Aadhaar-PAN linking.',
+    matcher: (s) => s.category === 'PAN Card Services'
   },
   {
-    id: 'RATION',
+    id: 'UP e-District Certificates',
+    label: 'UP e-District Certificates',
+    shortLabel: 'UP e-District Certificates',
+    icon: FileCheck,
+    description:
+      'Income, Caste, Domicile, EWS, Haisiyat, UDID Disability, Khatauni, Parivar Register, Varasat, Character & Welfare certificates.',
+    matcher: (s) => s.category === 'UP e-District Certificates'
+  },
+  {
+    id: 'Ration Card Services',
     label: 'Ration Card Services',
-    shortLabel: 'Ration Card',
+    shortLabel: 'Ration Card Services',
     icon: ShoppingBag,
-    description: 'UP FCS Food & Civil Supplies portal: New Antyodaya/Patra Grihasti ration cards, member addition/deletion & unit corrections.',
-    matcher: (s) =>
-      (s.serviceCode && s.serviceCode.startsWith('RATION-')) ||
-      /\bration\b/i.test(s.title) ||
-      /\bration\b/i.test(s.subcategory || '')
+    description:
+      'Patra Grihasthi & Antyodaya new ration cards, member add/delete, e-KYC, transfer, UP Family ID & ONORC.',
+    matcher: (s) => s.category === 'Ration Card Services'
   },
   {
-    id: 'LAND',
-    label: 'Land & Revenue Records',
-    shortLabel: 'Land Records',
+    id: 'Pension Schemes',
+    label: 'Pension Schemes',
+    shortLabel: 'Pension Schemes',
+    icon: Users,
+    description:
+      'Old Age, Widow & Disability pension applications, Aadhaar e-KYC, Jeevan Pramaan digital life certificate & family welfare.',
+    matcher: (s) => s.category === 'Pension Schemes'
+  },
+  {
+    id: 'Ayushman & Health Cards',
+    label: 'Ayushman & Health Cards',
+    shortLabel: 'Ayushman & Health Cards',
+    icon: HeartPulse,
+    description:
+      'PM-JAY Ayushman Bharat ₹5 Lakh Golden Card registration, member add, e-KYC, PVC print & ABHA Health ID.',
+    matcher: (s) => s.category === 'Ayushman & Health Cards'
+  },
+  {
+    id: 'e-Shram & Labour Cards',
+    label: 'e-Shram & Labour Cards',
+    shortLabel: 'e-Shram & Labour Cards',
+    icon: HardHat,
+    description:
+      'e-Shram registration & update, UP BOCW Shramik card, renewal, labour welfare schemes & PM Vishwakarma.',
+    matcher: (s) => s.category === 'e-Shram & Labour Cards'
+  },
+  {
+    id: 'Scholarship & Online Forms',
+    label: 'Scholarship & Online Forms',
+    shortLabel: 'Scholarship & Online Forms',
+    icon: GraduationCap,
+    description:
+      'UP Scholarship fresh/renewal, college admissions, SSC/Police/Army govt job forms, admit cards, Sewayojan & CV.',
+    matcher: (s) => s.category === 'Scholarship & Online Forms'
+  },
+  {
+    id: 'Birth & Death Certificates',
+    label: 'Birth & Death Certificates',
+    shortLabel: 'Birth & Death Certificates',
     icon: FileText,
-    description: 'Digital Bhulekh land records: Certified Khatauni copy, land ownership verification and Kutumb family register extract.',
-    matcher: (s) =>
-      (s.serviceCode && s.serviceCode.startsWith('LAND-')) ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('land')) ||
-      s.title.toLowerCase().includes('khatauni') ||
-      s.title.toLowerCase().includes('family register')
+    description:
+      'CRS Portal new Birth & Death certificates, delayed registration, corrections, downloads & NAC.',
+    matcher: (s) => s.category === 'Birth & Death Certificates'
   },
   {
-    id: 'BILLS',
-    label: 'Bill Payments & Digital',
-    shortLabel: 'Bill Payments',
+    id: 'Passport & Travel Services',
+    label: 'Passport & Travel Services',
+    shortLabel: 'Passport & Travel Services',
+    icon: BookOpen,
+    description:
+      'Fresh & Tatkaal Passport, renewal, child passport, PCC, IRCTC rail tickets, flight/bus/hotel & Hajj/Umrah help.',
+    matcher: (s) => s.category === 'Passport & Travel Services'
+  },
+  {
+    id: 'Transport & Driving License',
+    label: 'Transport & Driving License',
+    shortLabel: 'Transport & Driving License',
+    icon: Car,
+    description:
+      'Sarathi Learning & Permanent DL, renewal, Vahan RC transfer, HP cut, HSRP plates, e-Challan, FASTag & vehicle insurance.',
+    matcher: (s) => s.category === 'Transport & Driving License'
+  },
+  {
+    id: 'Farmer & Agriculture Services',
+    label: 'Farmer & Agriculture Services',
+    shortLabel: 'Farmer & Agriculture Services',
+    icon: Sprout,
+    description:
+      'PM Kisan registration & e-KYC, AgriStack Farmer Registry, Fasal Bima, KCC loan, UP subsidy & Ganna Parchi check.',
+    matcher: (s) => s.category === 'Farmer & Agriculture Services'
+  },
+  {
+    id: 'Banking, AEPS & Insurance',
+    label: 'Banking, AEPS & Insurance',
+    shortLabel: 'Banking, AEPS & Insurance',
+    icon: Landmark,
+    description:
+      'AEPS biometric cash withdrawal, mini statement, DMT transfer, account opening, PMJJBY/PMSBY, CIBIL & loan assistance.',
+    matcher: (s) => s.category === 'Banking, AEPS & Insurance'
+  },
+  {
+    id: 'Business & Tax Services',
+    label: 'Business & Tax Services',
+    shortLabel: 'Business & Tax Services',
+    icon: Building2,
+    description:
+      'Udyam MSME, FSSAI food license, GST registration & returns, ITR filing, TDS refund, UP Shop Act, GeM & Class-3 DSC.',
+    matcher: (s) => s.category === 'Business & Tax Services'
+  },
+  {
+    id: 'Voter ID & Identity',
+    label: 'Voter ID & Identity',
+    shortLabel: 'Voter ID & Identity',
+    icon: Vote,
+    description:
+      'Form 6/8/6B/7 Voter ID applications, constituency transfer, e-EPIC download & PVC card, booth search.',
+    matcher: (s) => s.category === 'Voter ID & Identity'
+  },
+  {
+    id: 'Bills, Recharge & Utility',
+    label: 'Bills, Recharge & Utility',
+    shortLabel: 'Bills, Recharge & Utility',
     icon: Zap,
-    description: 'Instant BBPS utility bill settlement: Bijli power bills, Jal Sansthan water, FASTag wallet top-up & LPG gas booking.',
-    matcher: (s) =>
-      s.category.toLowerCase().includes('bill') ||
-      (s.serviceCode && (s.serviceCode.startsWith('BILL-') || s.serviceCode.startsWith('DIGI-'))) ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('recharge'))
+    description:
+      'Electricity bills, Jhatpat new meter connection, mobile/DTH recharge, LPG booking, Ujjwala, water tax & new SIM/MNP.',
+    matcher: (s) => s.category === 'Bills, Recharge & Utility'
   },
   {
-    id: 'LOANS',
-    label: 'Loans & Financial',
-    shortLabel: 'Loans',
-    icon: Coins,
-    description: 'End-to-end documentation assistance: Personal loans, MSME business credit, Home loans, Vehicle financing & Loan Against Property (LAP).',
-    matcher: (s) =>
-      s.category.toLowerCase().includes('loan') ||
-      (s.serviceCode && s.serviceCode.startsWith('LOAN-')) ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('loan'))
-  },
-  {
-    id: 'PRINTING',
-    label: 'Printing & Cards Studio',
-    shortLabel: 'Printing',
+    id: 'Printing, Photo & Media',
+    label: 'Printing, Photo & Media',
+    shortLabel: 'Printing, Photo & Media',
     icon: Printer,
-    description: 'Commercial printing press: Custom designer wedding invitation cards, heavy-duty flex banners, 350 GSM visiting cards & smart PVC cards.',
-    matcher: (s) =>
-      s.category.toLowerCase().includes('printing') ||
-      (s.serviceCode && s.serviceCode.startsWith('PRINT-')) ||
-      (s.subcategory && s.subcategory.toLowerCase().includes('printing'))
-  },
-  {
-    id: 'MEDIA',
-    label: 'Photography & Drone',
-    shortLabel: 'Photo & Drone',
-    icon: Camera,
-    description: 'Cinematic photo & video studio: 4K multi-camera wedding videography, high-altitude aerial drone shoots & instant studio passport photos.',
-    matcher: (s) =>
-      s.category.toLowerCase().includes('photo') ||
-      s.category.toLowerCase().includes('video') ||
-      (s.serviceCode && s.serviceCode.startsWith('MEDIA-')) ||
-      (s.subcategory && (s.subcategory.toLowerCase().includes('photo') || s.subcategory.toLowerCase().includes('video')))
+    description:
+      'Wedding cards, flex banners, visiting cards, PVC smart cards, passport photos, lamination, e-Stamp, 4K photo/video & drone.',
+    matcher: (s) => s.category === 'Printing, Photo & Media'
   }
 ];
 
@@ -215,18 +274,20 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
     return categoryTabs.find((t) => t.id === selectedTabId) || categoryTabs[0];
   }, [categoryTabs, selectedTabId]);
 
-  // Filtered services based on selected tab and search query
+  // Filtered services based on selected tab and instant search (Service Code, English title, Hindi name, category, docs)
   const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return activeServices.filter((s) => {
       const matchesTab = currentTab.matcher(s);
       const matchesSearch =
-        searchQuery.trim() === '' ||
-        s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.shortDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.subcategory && s.subcategory.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (s.serviceCode && s.serviceCode.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (s.requiredDocuments && s.requiredDocuments.some((doc) => doc.toLowerCase().includes(searchQuery.toLowerCase())));
+        q === '' ||
+        (s.serviceCode && s.serviceCode.toLowerCase().includes(q)) ||
+        s.title.toLowerCase().includes(q) ||
+        s.shortDescription.toLowerCase().includes(q) ||
+        (s.fullDescription && s.fullDescription.toLowerCase().includes(q)) ||
+        s.category.toLowerCase().includes(q) ||
+        (s.subcategory && s.subcategory.toLowerCase().includes(q)) ||
+        (s.requiredDocuments && s.requiredDocuments.some((doc) => doc.toLowerCase().includes(q)));
       return matchesTab && matchesSearch;
     });
   }, [activeServices, currentTab, searchQuery]);
@@ -236,6 +297,17 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
       const amount = direction === 'left' ? -260 : 260;
       tabsContainerRef.current.scrollBy({ left: amount, behavior: 'smooth' });
     }
+  };
+
+  const handlePrintServices = () => {
+    document.documentElement.setAttribute('data-print-section', 'services');
+    const cleanup = () => {
+      document.documentElement.removeAttribute('data-print-section');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1000);
   };
 
   return (
@@ -298,7 +370,7 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
               </div>
             </div>
 
-            <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="print:hidden shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               {onOpenPickupDrop && (
                 <button
                   onClick={onOpenPickupDrop}
@@ -326,7 +398,7 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
         {/* =========================================================================
             SEARCH & TABBED FILTERING SYSTEM
         ========================================================================= */}
-        <div className="space-y-5 mb-8">
+        <div className="space-y-5 mb-8 print:hidden">
           {/* Search Bar */}
           <div className="relative max-w-xl mx-auto">
             <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
@@ -334,7 +406,7 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search in catalogue (e.g. Aadhaar, Income, PAN, Ration, Khatauni, Flex, Drone)..."
+              placeholder="Search by Service Code (e.g. AK-AAD-01), English or हिंदी नाम (जैसे आय, पैन, आयुष्मान)..."
               className="w-full pl-12 pr-10 py-3.5 rounded-2xl bg-slate-900 border border-slate-700 text-white placeholder:text-slate-400 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-inner transition-all"
             />
             {searchQuery && (
@@ -459,17 +531,27 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
           </div>
         </div>
 
-        {/* Results Counter / Status line */}
-        <div className="flex items-center justify-between text-xs text-slate-400 font-bold uppercase tracking-wider mb-6 px-1">
+        {/* Results Counter / Status line + Print Service List Button */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 font-bold uppercase tracking-wider mb-6 px-1">
           <span>
             Displaying <strong className="text-white font-black">{filteredServices.length}</strong> {filteredServices.length === 1 ? 'service' : 'services'}
+            {currentTab.id !== 'ALL' && <span> in <strong className="text-indigo-400">{currentTab.label}</strong></span>}
             {searchQuery && <span> matching "<span className="text-indigo-400 lowercase">{searchQuery}</span>"</span>}
           </span>
-          {searchQuery && (
-            <span className="text-[11px] text-slate-400 normal-case font-medium">
-              Searching within {currentTab.label}
-            </span>
-          )}
+          <div className="flex items-center gap-3 print:hidden">
+            {searchQuery && (
+              <span className="text-[11px] text-slate-400 normal-case font-medium">
+                Searching within {currentTab.label}
+              </span>
+            )}
+            <button
+              onClick={handlePrintServices}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs uppercase tracking-wider transition-colors cursor-pointer shadow-sm"
+            >
+              <Printer className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Print Service List</span>
+            </button>
+          </div>
         </div>
 
         {/* Services Grid */}
@@ -498,7 +580,7 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
                 }}
                 className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black uppercase tracking-wider"
               >
-                Show All 33 Services
+                Show All {activeServices.length} Services
               </button>
             </div>
           </div>
@@ -578,7 +660,7 @@ export const ServicesExplorer: React.FC<ServicesExplorerProps> = ({
                   )}
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                <div className="print:hidden mt-6 pt-4 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                   <button
                     onClick={() => onSelectServiceModal(service)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-xs uppercase tracking-wider transition-colors cursor-pointer border border-slate-700"
