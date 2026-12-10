@@ -197,6 +197,21 @@ export interface StatusHistoryItem {
   note?: string;
 }
 
+export interface LockerDocumentItem {
+  id: string;
+  jobId: string;
+  trackingCode: string;
+  title: string;
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedBy: 'customer' | 'admin';
+  uploadedAt: string;
+  lastAccessedAt?: string;
+  lastDownloadedAt?: string;
+}
+
 export interface WorkJob {
   id: string;
   trackingCode: string; // e.g. AK-94821
@@ -229,9 +244,19 @@ export interface WorkJob {
   completedDocFilePath?: string;
   completedDocUploadedAt?: string;
   completedDocAvailable?: boolean;
+  completedDocLastAccessedAt?: string;
+  completedDocLastDownloadedAt?: string;
   digitalLockerShieldActive?: boolean;
   digitalLockerFee?: number;
   digitalLockerStatus?: 'Active Shield' | 'Not Active';
+  digitalLockerActivatedAt?: string;
+  digitalLockerExpiresAt?: string;
+  digitalLockerPassState?: 'ACTIVE' | 'EXPIRED' | 'NOT_ACTIVE';
+  lockerPinConfigured?: boolean;
+  lockerPin?: string; // Write-only from Admin UI
+  clearLockerPin?: boolean; // Write-only from Admin UI
+  lockerDocuments?: LockerDocumentItem[];
+  lastLockerAccessAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -241,6 +266,7 @@ export interface CustomerPortalSummary {
   totalPaid: number;
   totalDue: number;
   activeShieldCount: number;
+  expiredShieldCount?: number;
   readyDocsCount: number;
 }
 
@@ -250,6 +276,8 @@ export interface CustomerPortalData {
     email?: string;
     mobile: string;
     tokenNumber?: string;
+    lastAccessedAt?: string;
+    sessionTimeoutSeconds?: number;
   };
   summary: CustomerPortalSummary;
   jobs: WorkJob[];

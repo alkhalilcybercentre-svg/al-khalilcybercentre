@@ -12,6 +12,7 @@ import {
   BANNER_UPLOADS_DIR,
   DOCS_UPLOADS_DIR,
   COMPLETED_DOCS_DIR,
+  LOCKER_DOCS_DIR,
   CERTIFICATES_UPLOADS_DIR,
   BRANDING_UPLOADS_DIR
 } from './server/db.ts';
@@ -78,10 +79,15 @@ interface CustomerSessionData {
   email?: string;
   customerName: string;
   createdAt: number;
+  lastActivityAt: number;
   expiresAt: number;
 }
 const CUSTOMER_SESSIONS_FILE = path.join(DATA_DIR, 'customer_sessions.json');
-const CUSTOMER_SESSION_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
+const CUSTOMER_SESSION_DURATION_MS = 2 * 60 * 60 * 1000; // 2 hours max lifetime
+const CUSTOMER_INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes inactivity auto-logout
+
+// Brute-force protection for Customer Locker PIN verification
+const customerLockerLoginAttempts = new Map<string, { failedCount: number; lockoutUntil?: number }>();
 
 function loadCustomerSessions(): Map<string, CustomerSessionData> {
   const map = new Map<string, CustomerSessionData>();
@@ -92,13 +98,21 @@ function loadCustomerSessions(): Map<string, CustomerSessionData> {
       const now = Date.now();
       if (Array.isArray(data)) {
         for (const item of data) {
-          if (item && item.token && item.mobile && item.expiresAt > now) {
+          const lastAct = item?.lastActivityAt || item?.createdAt || now;
+          if (
+            item &&
+            item.token &&
+            item.mobile &&
+            item.expiresAt > now &&
+            lastAct + CUSTOMER_INACTIVITY_TIMEOUT_MS > now
+          ) {
             map.set(item.token, {
               mobile: item.mobile,
               tokenNumber: item.tokenNumber || '',
               email: item.email || '',
               customerName: item.customerName || 'Customer',
               createdAt: item.createdAt || now,
+              lastActivityAt: lastAct,
               expiresAt: item.expiresAt
             });
           }
@@ -116,7 +130,7 @@ function saveCustomerSessions(map: Map<string, CustomerSessionData>) {
     const list: Array<CustomerSessionData & { token: string }> = [];
     const now = Date.now();
     for (const [token, s] of map.entries()) {
-      if (s.expiresAt > now) {
+      if (s.expiresAt > now && s.lastActivityAt + CUSTOMER_INACTIVITY_TIMEOUT_MS > now) {
         list.push({ token, ...s });
       }
     }
@@ -263,6 +277,71 @@ const uploadCompletedDoc = multer({
   fileFilter: fileFilterDocs
 });
 
+// Strict Digital Locker Upload Storage & Filter (PDF, JPG, PNG only, max 5MB)
+const LOCKER_MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const lockerDocsStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, LOCKER_DOCS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const safeExt = ['.pdf', '.jpg', '.jpeg', '.png'].includes(ext) ? ext : '.bin';
+    const safeName = `locker-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`;
+    cb(null, safeName);
+  }
+});
+
+const fileFilterLockerDocs = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowedMimes = ['application/pdf', 'image/jpeg', 'image/png'];
+  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedExts = ['.pdf', '.jpg', '.jpeg', '.png'];
+  if (allowedMimes.includes(file.mimetype) && allowedExts.includes(ext)) {
+    cb(null, true);
+  } else {
+    cb(new Error('केवल PDF, JPG और PNG फ़ाइलें ही अपलोड की जा सकती हैं (Only PDF, JPG, PNG allowed).'));
+  }
+};
+
+const uploadLockerDoc = multer({
+  storage: lockerDocsStorage,
+  limits: { fileSize: LOCKER_MAX_FILE_SIZE_BYTES },
+  fileFilter: fileFilterLockerDocs
+});
+
+function verifyFileMagicBytes(filePath: string, originalName: string, mimeType: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(8);
+    const bytesRead = fs.readSync(fd, buf, 0, 8, 0);
+    fs.closeSync(fd);
+    if (bytesRead < 4) return false;
+
+    const ext = path.extname(originalName).toLowerCase();
+    if (ext === '.pdf' || mimeType === 'application/pdf') {
+      return buf.subarray(0, 5).toString('ascii') === '%PDF-';
+    }
+    if (ext === '.jpg' || ext === '.jpeg' || mimeType === 'image/jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (ext === '.png' || mimeType === 'image/png') {
+      return (
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47 &&
+        buf[4] === 0x0d &&
+        buf[5] === 0x0a &&
+        buf[6] === 0x1a &&
+        buf[7] === 0x0a
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const uploadBranding = multer({
   storage: brandingStorage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
@@ -317,15 +396,20 @@ const requireCustomerAuth = (req: CustomerAuthedRequest, res: Response, next: Ne
   }
 
   const session = customerSessions.get(token);
-  if (!session || session.expiresAt < Date.now()) {
+  const now = Date.now();
+  if (!session || session.expiresAt < now || session.lastActivityAt + CUSTOMER_INACTIVITY_TIMEOUT_MS < now) {
     if (session) {
       customerSessions.delete(token);
       saveCustomerSessions(customerSessions);
     }
-    return res.status(401).json({ success: false, error: 'सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।' });
+    return res.status(401).json({
+      success: false,
+      error: 'सत्र समय समाप्त हो गया है (Session Timeout)। सुरक्षा के लिए कृपया दोबारा लॉगिन करें।'
+    });
   }
 
-  session.expiresAt = Date.now() + CUSTOMER_SESSION_DURATION_MS;
+  session.lastActivityAt = now;
+  saveCustomerSessions(customerSessions);
   req.customerSession = session;
   next();
 };
@@ -793,11 +877,20 @@ async function startServer() {
   // CUSTOMER PORTAL AUTH & DIGITAL LOCKER API
   // ==========================================
   const COMPLETED_DOCS_BASE = path.resolve(COMPLETED_DOCS_DIR);
+  const LOCKER_DOCS_BASE = path.resolve(LOCKER_DOCS_DIR);
 
   const isCompletedDocPresent = (filePath?: string): string | null => {
     if (!filePath) return null;
     const resolved = path.resolve(filePath);
     if (!resolved.startsWith(COMPLETED_DOCS_BASE + path.sep)) return null;
+    if (!fs.existsSync(resolved)) return null;
+    return resolved;
+  };
+
+  const isLockerDocPresent = (filePath?: string): string | null => {
+    if (!filePath) return null;
+    const resolved = path.resolve(filePath);
+    if (!resolved.startsWith(LOCKER_DOCS_BASE + path.sep)) return null;
     if (!fs.existsSync(resolved)) return null;
     return resolved;
   };
@@ -813,7 +906,19 @@ async function startServer() {
     let totalPaid = 0;
     let totalDue = 0;
     let activeShieldCount = 0;
+    let expiredShieldCount = 0;
     let readyDocsCount = 0;
+    let latestAccessMs = 0;
+    let latestAccessIso: string | undefined;
+
+    const considerAccessTs = (iso?: string) => {
+      if (!iso) return;
+      const ms = new Date(iso).getTime();
+      if (Number.isFinite(ms) && ms > latestAccessMs) {
+        latestAccessMs = ms;
+        latestAccessIso = iso;
+      }
+    };
 
     const sanitizedJobs = matchedJobs.map((job) => {
       const base = sanitizeTrackedJob(job);
@@ -825,11 +930,36 @@ async function startServer() {
       totalPaid += pAmt;
       totalDue += dAmt;
 
-      const shieldActive = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
+      const passInfo = db.computeLockerPassInfo(job);
+      const shieldFlag = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
       const docAvailable = Boolean(isCompletedDocPresent(job.completedDocFilePath));
 
-      if (shieldActive) activeShieldCount += 1;
+      if (passInfo.passState === 'ACTIVE') activeShieldCount += 1;
+      if (passInfo.passState === 'EXPIRED') expiredShieldCount += 1;
       if (docAvailable) readyDocsCount += 1;
+
+      considerAccessTs(job.lastLockerAccessAt);
+      considerAccessTs(job.completedDocLastDownloadedAt);
+      considerAccessTs(job.completedDocLastAccessedAt);
+
+      const safeLockerDocs = (Array.isArray(job.lockerDocuments) ? job.lockerDocuments : []).map((d) => {
+        considerAccessTs(d.lastDownloadedAt);
+        considerAccessTs(d.lastAccessedAt);
+        return {
+          id: d.id,
+          jobId: d.jobId,
+          trackingCode: d.trackingCode,
+          title: d.title,
+          fileName: d.fileName,
+          originalName: d.originalName,
+          mimeType: d.mimeType,
+          fileSize: d.fileSize,
+          uploadedBy: d.uploadedBy,
+          uploadedAt: d.uploadedAt,
+          lastAccessedAt: d.lastAccessedAt,
+          lastDownloadedAt: d.lastDownloadedAt
+        };
+      });
 
       return {
         ...base,
@@ -839,9 +969,17 @@ async function startServer() {
         completedDocMimeType: job.completedDocMimeType || '',
         completedDocUploadedAt: job.completedDocUploadedAt || '',
         completedDocAvailable: docAvailable,
-        digitalLockerShieldActive: shieldActive,
+        completedDocLastAccessedAt: job.completedDocLastAccessedAt,
+        completedDocLastDownloadedAt: job.completedDocLastDownloadedAt,
+        digitalLockerShieldActive: shieldFlag,
         digitalLockerFee: job.digitalLockerFee ?? 49,
-        digitalLockerStatus: shieldActive ? ('Active Shield' as const) : ('Not Active' as const)
+        digitalLockerStatus: shieldFlag ? ('Active Shield' as const) : ('Not Active' as const),
+        digitalLockerActivatedAt: passInfo.activatedAt,
+        digitalLockerExpiresAt: passInfo.validTill,
+        digitalLockerPassState: passInfo.passState,
+        lockerPinConfigured: Boolean(job.lockerPinHash),
+        lockerDocuments: safeLockerDocs,
+        lastLockerAccessAt: job.lastLockerAccessAt
       };
     });
 
@@ -853,24 +991,28 @@ async function startServer() {
         name: resolvedName,
         email: resolvedEmail || undefined,
         mobile,
-        tokenNumber: tokenNumber || matchedJobs[0]?.trackingCode || ''
+        tokenNumber: tokenNumber || matchedJobs[0]?.trackingCode || '',
+        lastAccessedAt: latestAccessIso,
+        sessionTimeoutSeconds: Math.floor(CUSTOMER_INACTIVITY_TIMEOUT_MS / 1000)
       },
       summary: {
         totalAmount,
         totalPaid,
         totalDue,
         activeShieldCount,
+        expiredShieldCount,
         readyDocsCount
       },
       jobs: sanitizedJobs
     };
   };
 
-  // Customer Login (Registered 10-digit Mobile Number + Token Number Verification)
+  // Customer Login (NO OTP: Registered 10-digit Mobile Number + Token Number + 4-6 digit Locker PIN)
   app.post('/api/customer/login', (req, res) => {
     try {
       const mobile = String(req.body?.mobile || '').replace(/\D/g, '').slice(-10);
       const tokenNumber = String(req.body?.tokenNumber || req.body?.token || '').trim().toUpperCase();
+      const lockerPin = String(req.body?.lockerPin || req.body?.pin || '').trim();
 
       if (mobile.length < 10) {
         return res.status(400).json({
@@ -886,13 +1028,58 @@ async function startServer() {
         });
       }
 
+      if (!/^\d{4,6}$/.test(lockerPin)) {
+        return res.status(400).json({
+          success: false,
+          error: 'कृपया अपना 4 से 6 अंकों का Locker PIN दर्ज करें।'
+        });
+      }
+
+      const attemptKey = `${mobile}:${tokenNumber}`;
+      const attemptInfo = customerLockerLoginAttempts.get(attemptKey);
+      if (attemptInfo?.lockoutUntil && Date.now() < attemptInfo.lockoutUntil) {
+        const waitSec = Math.ceil((attemptInfo.lockoutUntil - Date.now()) / 1000);
+        return res.status(423).json({
+          success: false,
+          error: `सुरक्षा के कारण लॉगिन अस्थायी रूप से रोका गया है। कृपया ${waitSec} सेकंड बाद पुनः प्रयास करें।`
+        });
+      }
+
       const verifiedJob = db.findJobByCodeAndMobile(tokenNumber, mobile);
       if (!verifiedJob) {
+        const nextFail = (attemptInfo?.failedCount || 0) + 1;
+        customerLockerLoginAttempts.set(attemptKey, {
+          failedCount: nextFail,
+          lockoutUntil: nextFail >= 5 ? Date.now() + 5 * 60 * 1000 : undefined
+        });
         return res.status(404).json({
           success: false,
           error: 'इस मोबाइल नंबर और टोकन नंबर से कोई वर्क ऑर्डर रिकॉर्ड नहीं मिला। कृपया सही विवरण जांचें या सेंटर से संपर्क करें।'
         });
       }
+
+      if (!verifiedJob.lockerPinHash) {
+        return res.status(403).json({
+          success: false,
+          error: 'इस टोकन के लिए अभी 4-6 अंकों का Locker PIN सेट नहीं है। कृपया सेंटर स्टाफ से अपना Locker PIN सेट करवाएं।'
+        });
+      }
+
+      const isPinValid = db.verifyJobLockerPin(verifiedJob, lockerPin);
+      if (!isPinValid) {
+        const nextFail = (attemptInfo?.failedCount || 0) + 1;
+        customerLockerLoginAttempts.set(attemptKey, {
+          failedCount: nextFail,
+          lockoutUntil: nextFail >= 5 ? Date.now() + 5 * 60 * 1000 : undefined
+        });
+        return res.status(401).json({
+          success: false,
+          error: 'गलत Locker PIN! कृपया सही 4 से 6 अंकों का Locker PIN दर्ज करें।'
+        });
+      }
+
+      customerLockerLoginAttempts.delete(attemptKey);
+      db.recordLockerAccess(verifiedJob.id);
 
       const sessionToken = crypto.randomBytes(32).toString('hex');
       const now = Date.now();
@@ -902,6 +1089,7 @@ async function startServer() {
         email: verifiedJob.customerEmail || '',
         customerName: verifiedJob.customerName || 'Customer',
         createdAt: now,
+        lastActivityAt: now,
         expiresAt: now + CUSTOMER_SESSION_DURATION_MS
       });
       saveCustomerSessions(customerSessions);
@@ -948,7 +1136,7 @@ async function startServer() {
     }
   });
 
-  // Protected Completed Document Download (Enforces Ownership + Active Locker Shield + ₹0 Due)
+  // Protected Completed Document Download (Enforces Ownership + Active Non-Expired Pass + ₹0 Due)
   app.get('/api/customer/download-doc/:jobId', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
     try {
       const session = req.customerSession!;
@@ -966,9 +1154,15 @@ async function startServer() {
         });
       }
 
-      // Enforce Digital Document Locker Shield requirement
-      const shieldActive = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
-      if (!shieldActive) {
+      // Enforce Digital Kagaz Suraksha Pass active & non-expired status
+      const passInfo = db.computeLockerPassInfo(job);
+      if (passInfo.passState === 'EXPIRED') {
+        return res.status(403).json({
+          success: false,
+          error: 'आपका Digital Kagaz Suraksha Pass (₹49/वर्ष) समाप्त (Expired) हो चुका है। दस्तावेज़ डाउनलोड करने के लिए कृपया ₹49/वर्ष का नवीनीकरण (Renewal) करवाएं।'
+        });
+      }
+      if (passInfo.passState !== 'ACTIVE') {
         return res.status(403).json({
           success: false,
           error: 'डिजिटल कागज़ सुरक्षा पास सक्रिय नहीं है। कृपया ₹49/वर्ष पास सक्रिय करवाएं।'
@@ -993,15 +1187,212 @@ async function startServer() {
         });
       }
 
+      db.recordLockerAccess(job.id, { completedDoc: true, download: true });
+
       const rawName = job.completedDocOriginalName || `${job.trackingCode}-document.pdf`;
       const cleanFilename = rawName.replace(/["\r\n]/g, '_');
       const encodedFilename = encodeURIComponent(cleanFilename);
 
       res.setHeader('Content-Disposition', `attachment; filename="${cleanFilename}"; filename*=UTF-8''${encodedFilename}`);
       res.setHeader('Content-Type', job.completedDocMimeType || 'application/pdf');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
 
       fs.createReadStream(safePath).pipe(res);
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Protected Customer Digital Locker Document Upload (Enforces Active Non-Expired Pass, PDF/JPG/PNG, Max 5MB)
+  app.post('/api/customer/locker-docs/upload', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
+    uploadLockerDoc.single('document')(req, res, (uploadErr: any) => {
+      if (uploadErr) {
+        if (uploadErr instanceof multer.MulterError && uploadErr.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({
+            success: false,
+            error: 'फ़ाइल का आकार 5 MB से अधिक नहीं होना चाहिए (Max file size: 5 MB)।'
+          });
+        }
+        return res.status(400).json({
+          success: false,
+          error: uploadErr.message || 'फ़ाइल अपलोड करने में त्रुटि हुई।'
+        });
+      }
+
+      const file = req.file;
+      const cleanupUploadedFile = () => {
+        if (file?.path && fs.existsSync(file.path)) {
+          try {
+            fs.unlinkSync(file.path);
+          } catch {
+            // ignore cleanup error
+          }
+        }
+      };
+
+      try {
+        const session = req.customerSession!;
+        if (!file) {
+          return res.status(400).json({
+            success: false,
+            error: 'कृपया अपलोड करने के लिए PDF, JPG या PNG फ़ाइल चुनें (अधिकतम 5 MB)।'
+          });
+        }
+
+        const requestedJobId = String(req.body?.jobId || '').trim();
+        const docTitle = String(req.body?.title || '').trim() || file.originalname;
+        const job = requestedJobId
+          ? db.getJobById(requestedJobId)
+          : db.findJobByCodeAndMobile(session.tokenNumber, session.mobile);
+
+        if (!job) {
+          cleanupUploadedFile();
+          return res.status(404).json({ success: false, error: 'संबंधित वर्क ऑर्डर नहीं मिला।' });
+        }
+
+        const jobMobile = (job.customerMobile || '').replace(/\D/g, '').slice(-10);
+        if (jobMobile !== session.mobile) {
+          cleanupUploadedFile();
+          return res.status(403).json({
+            success: false,
+            error: 'इस लॉकर में दस्तावेज़ अपलोड करने की अनुमति नहीं है।'
+          });
+        }
+
+        const passInfo = db.computeLockerPassInfo(job);
+        if (passInfo.passState === 'EXPIRED') {
+          cleanupUploadedFile();
+          return res.status(403).json({
+            success: false,
+            error: 'आपका Digital Kagaz Suraksha Pass (₹49/वर्ष) समाप्त (Expired) हो चुका है। नया दस्तावेज़ अपलोड करने के लिए कृपया ₹49/वर्ष का नवीनीकरण (Renewal) करवाएं।'
+          });
+        }
+        if (passInfo.passState !== 'ACTIVE') {
+          cleanupUploadedFile();
+          return res.status(403).json({
+            success: false,
+            error: 'डिजिटल कागज़ सुरक्षा पास सक्रिय नहीं है। नया दस्तावेज़ अपलोड करने के लिए कृपया ₹49/वर्ष पास सक्रिय करवाएं।'
+          });
+        }
+
+        if (!verifyFileMagicBytes(file.path, file.originalname, file.mimetype)) {
+          cleanupUploadedFile();
+          return res.status(400).json({
+            success: false,
+            error: 'अमान्य फ़ाइल फ़ॉर्मेट! केवल वास्तविक PDF, JPG या PNG फ़ाइलें ही अपलोड की जा सकती हैं।'
+          });
+        }
+
+        const added = db.addLockerDocument(job.id, {
+          title: docTitle.slice(0, 120),
+          fileName: file.filename,
+          originalName: file.originalname,
+          mimeType: file.mimetype,
+          fileSize: file.size,
+          filePath: file.path,
+          uploadedBy: 'customer'
+        });
+
+        if (!added) {
+          cleanupUploadedFile();
+          return res.status(500).json({ success: false, error: 'दस्तावेज़ सेव नहीं हो सका।' });
+        }
+
+        const portalData = buildCustomerPortalPayload(
+          session.mobile,
+          session.tokenNumber,
+          session.customerName,
+          session.email
+        );
+
+        res.status(201).json({
+          success: true,
+          message: 'आपका दस्तावेज़ डिजिटल लॉकर में सुरक्षित रूप से अपलोड हो गया है।',
+          document: {
+            id: added.id,
+            jobId: added.jobId,
+            trackingCode: added.trackingCode,
+            title: added.title,
+            originalName: added.originalName,
+            mimeType: added.mimeType,
+            fileSize: added.fileSize,
+            uploadedAt: added.uploadedAt,
+            lastAccessedAt: added.lastAccessedAt
+          },
+          data: portalData
+        });
+      } catch (e: any) {
+        cleanupUploadedFile();
+        res.status(500).json({ success: false, error: e.message });
+      }
+    });
+  });
+
+  // Protected Customer Digital Locker Document Download / View
+  app.get('/api/customer/locker-docs/:docId/download', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
+    try {
+      const session = req.customerSession!;
+      const found = db.findLockerDocumentForCustomer(req.params.docId, session.mobile);
+      if (!found) {
+        return res.status(404).json({ success: false, error: 'दस्तावेज़ नहीं मिला या एक्सेस की अनुमति नहीं है।' });
+      }
+
+      const passInfo = db.computeLockerPassInfo(found.job);
+      if (passInfo.passState === 'EXPIRED') {
+        return res.status(403).json({
+          success: false,
+          error: 'आपका Digital Kagaz Suraksha Pass (₹49/वर्ष) समाप्त (Expired) हो चुका है। दस्तावेज़ डाउनलोड करने के लिए कृपया ₹49/वर्ष का नवीनीकरण (Renewal) करवाएं।'
+        });
+      }
+      if (passInfo.passState !== 'ACTIVE') {
+        return res.status(403).json({
+          success: false,
+          error: 'डिजिटल कागज़ सुरक्षा पास सक्रिय नहीं है। कृपया ₹49/वर्ष पास सक्रिय करवाएं।'
+        });
+      }
+
+      const safePath = isLockerDocPresent(found.doc.filePath);
+      if (!safePath) {
+        return res.status(404).json({ success: false, error: 'फ़ाइल सुरक्षित स्टोरेज में उपलब्ध नहीं है।' });
+      }
+
+      const isView = req.query.mode === 'view';
+      db.recordLockerDocAccess(found.job.id, found.doc.id, !isView);
+
+      const rawName = found.doc.originalName || `${found.job.trackingCode}-locker-doc`;
+      const cleanFilename = rawName.replace(/["\r\n]/g, '_');
+      const encodedFilename = encodeURIComponent(cleanFilename);
+
+      res.setHeader(
+        'Content-Disposition',
+        `${isView ? 'inline' : 'attachment'}; filename="${cleanFilename}"; filename*=UTF-8''${encodedFilename}`
+      );
+      res.setHeader('Content-Type', found.doc.mimeType || 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+
+      fs.createReadStream(safePath).pipe(res);
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Protected Customer Digital Locker Document Delete
+  app.delete('/api/customer/locker-docs/:docId', requireCustomerAuth, (req: CustomerAuthedRequest, res: Response) => {
+    try {
+      const session = req.customerSession!;
+      const deleted = db.deleteLockerDocumentForCustomer(req.params.docId, session.mobile);
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: 'दस्तावेज़ नहीं मिला।' });
+      }
+      const portalData = buildCustomerPortalPayload(
+        session.mobile,
+        session.tokenNumber,
+        session.customerName,
+        session.email
+      );
+      res.json({ success: true, data: portalData });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }

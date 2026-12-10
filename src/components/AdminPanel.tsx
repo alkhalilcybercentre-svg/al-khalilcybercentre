@@ -310,7 +310,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     completedDocUploadedAt: '',
     digitalLockerShieldActive: false,
     digitalLockerFee: 49,
-    digitalLockerStatus: 'Not Active'
+    digitalLockerStatus: 'Not Active',
+    digitalLockerExpiresAt: '',
+    lockerPin: '',
+    clearLockerPin: false
   });
 
   const openEditJobModal = (job: WorkJob) => {
@@ -346,7 +349,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       onHoldReason: job.onHoldReason || '',
       digitalLockerShieldActive: isShieldActive,
       digitalLockerFee: job.digitalLockerFee ?? 49,
-      digitalLockerStatus: isShieldActive ? 'Active Shield' : 'Not Active'
+      digitalLockerStatus: isShieldActive ? 'Active Shield' : 'Not Active',
+      digitalLockerExpiresAt: job.digitalLockerExpiresAt ? job.digitalLockerExpiresAt.slice(0, 10) : '',
+      lockerPinConfigured: job.lockerPinConfigured,
+      lockerPin: '',
+      clearLockerPin: false
     });
   };
 
@@ -3349,17 +3356,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                             <span
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${
-                                job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
+                                job.digitalLockerPassState === 'EXPIRED'
+                                  ? 'bg-rose-950/70 text-rose-300 border-rose-700/70'
+                                  : job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
                                   ? 'bg-indigo-950/70 text-indigo-300 border-indigo-700/70'
                                   : 'bg-slate-950 text-slate-400 border-slate-800'
                               }`}
                             >
                               <ShieldCheck className="w-3 h-3" />
                               <span>
-                                {job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
-                                  ? `Digital Locker Shield: Active (₹${job.digitalLockerFee ?? 49})`
+                                {job.digitalLockerPassState === 'EXPIRED'
+                                  ? `Locker Pass: Expired${job.digitalLockerExpiresAt ? ` (${job.digitalLockerExpiresAt.slice(0, 10)})` : ''}`
+                                  : job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield'
+                                  ? `Digital Locker Shield: Active (₹${job.digitalLockerFee ?? 49})${
+                                      job.digitalLockerExpiresAt ? ` • Till ${job.digitalLockerExpiresAt.slice(0, 10)}` : ''
+                                    }`
                                   : 'Digital Locker Shield: Not Active'}
                               </span>
+                            </span>
+
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                job.lockerPinConfigured
+                                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/70'
+                                  : 'bg-amber-950/50 text-amber-300 border-amber-800/60'
+                              }`}
+                            >
+                              <KeyRound className="w-3 h-3" />
+                              <span>{job.lockerPinConfigured ? 'Locker PIN: Set' : 'No Locker PIN'}</span>
                             </span>
                           </div>
 
@@ -6329,6 +6353,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
+                  const trimmedLockerPin = (jobModal.lockerPin || '').trim();
+                  if (trimmedLockerPin && !/^\d{4,6}$/.test(trimmedLockerPin)) {
+                    setActionError('Locker PIN must be 4 to 6 numeric digits (0-9 only).');
+                    return;
+                  }
+
                   const totalNum = Number(jobModal.totalAmount ?? parseRupeeNumber(jobModal.priceTotal)) || 0;
                   const paidNum = Number(jobModal.paidAmount ?? parseRupeeNumber(jobModal.amountPaid)) || 0;
                   const pendingNum =
@@ -6345,7 +6375,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     priceTotal: `₹${totalNum.toLocaleString('en-IN')}`,
                     amountPaid: `₹${paidNum.toLocaleString('en-IN')}`,
                     docsTotal: jobModal.docsTotal !== undefined ? Number(jobModal.docsTotal) : undefined,
-                    docsReceived: jobModal.docsReceived !== undefined ? Number(jobModal.docsReceived) : undefined
+                    docsReceived: jobModal.docsReceived !== undefined ? Number(jobModal.docsReceived) : undefined,
+                    lockerPin: trimmedLockerPin || undefined,
+                    clearLockerPin: Boolean(jobModal.clearLockerPin)
                   };
 
                   await saveAdminJob(payload);
@@ -6832,10 +6864,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       onChange={(e) => {
                         const isActive = e.target.value === 'Active Shield';
+                        const oneYearDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
                         setJobModal({
                           ...jobModal,
                           digitalLockerShieldActive: isActive,
-                          digitalLockerStatus: isActive ? 'Active Shield' : 'Not Active'
+                          digitalLockerStatus: isActive ? 'Active Shield' : 'Not Active',
+                          digitalLockerExpiresAt:
+                            isActive && !jobModal.digitalLockerExpiresAt
+                              ? oneYearDate
+                              : jobModal.digitalLockerExpiresAt
                         });
                       }}
                       className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold"
@@ -6891,10 +6928,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         )}
                         onChange={(e) => {
                           const checked = e.target.checked;
+                          const oneYearDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
                           setJobModal({
                             ...jobModal,
                             digitalLockerShieldActive: checked,
-                            digitalLockerStatus: checked ? 'Active Shield' : 'Not Active'
+                            digitalLockerStatus: checked ? 'Active Shield' : 'Not Active',
+                            digitalLockerExpiresAt:
+                              checked && !jobModal.digitalLockerExpiresAt
+                                ? oneYearDate
+                                : jobModal.digitalLockerExpiresAt
                           });
                         }}
                         className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
@@ -6904,6 +6946,110 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </span>
                     </label>
                   </div>
+                </div>
+
+                {/* Annual Pass Expiry / Valid-Till Date & Quick 1-Year Renewal */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-900/80 border border-slate-800 items-end">
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">
+                      Pass Valid Till / Expiry Date (वैधता तिथि)
+                    </label>
+                    <input
+                      type="date"
+                      value={(jobModal.digitalLockerExpiresAt || '').slice(0, 10)}
+                      onChange={(e) => setJobModal({ ...jobModal, digitalLockerExpiresAt: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const baseMs = Date.now();
+                        const nextYear = new Date(baseMs + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+                        setJobModal({
+                          ...jobModal,
+                          digitalLockerShieldActive: true,
+                          digitalLockerStatus: 'Active Shield',
+                          digitalLockerFee: jobModal.digitalLockerFee ?? 49,
+                          digitalLockerActivatedAt: new Date().toISOString(),
+                          digitalLockerExpiresAt: nextYear
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Activate / Renew +1 Year (₹49)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4-to-6 Digit Customer Locker PIN / Passcode (NO OTP) */}
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="font-bold text-slate-300 text-xs flex items-center gap-1.5">
+                      <KeyRound className="w-4 h-4 text-amber-400" />
+                      <span>Customer Locker PIN / Passcode (4–6 Digits, Without OTP)</span>
+                    </label>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        jobModal.clearLockerPin
+                          ? 'bg-rose-950/60 text-rose-300 border-rose-800'
+                          : jobModal.lockerPinConfigured || (jobModal.lockerPin || '').trim().length >= 4
+                          ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800'
+                          : 'bg-amber-950/50 text-amber-300 border-amber-800'
+                      }`}
+                    >
+                      {jobModal.clearLockerPin
+                        ? 'PIN Will Be Cleared'
+                        : (jobModal.lockerPin || '').trim().length >= 4
+                        ? 'New PIN Ready to Save'
+                        : jobModal.lockerPinConfigured
+                        ? 'PIN Configured (Leave blank to keep)'
+                        : 'No PIN Set Yet'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={jobModal.lockerPin || ''}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        setJobModal({ ...jobModal, lockerPin: clean, clearLockerPin: false });
+                      }}
+                      placeholder={
+                        jobModal.lockerPinConfigured
+                          ? 'Enter new 4-6 digit PIN to change'
+                          : 'Enter 4-6 digit PIN (e.g. 4829)'
+                      }
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold tracking-widest text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pin = String(Math.floor(1000 + Math.random() * 9000));
+                        setJobModal({ ...jobModal, lockerPin: pin, clearLockerPin: false });
+                      }}
+                      className="px-3 py-2 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                    >
+                      Generate 4-Digit PIN
+                    </button>
+                    {jobModal.lockerPinConfigured && (
+                      <button
+                        type="button"
+                        onClick={() => setJobModal({ ...jobModal, lockerPin: '', clearLockerPin: true })}
+                        className="px-2.5 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-800 font-bold text-[11px] cursor-pointer shrink-0"
+                      >
+                        Clear PIN
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    ग्राहक को Customer Portal / Digital Locker खोलने के लिए मोबाइल नंबर + टोकन नंबर के साथ यह 4-6 अंकों का Locker PIN डालना ज़रूरी होगा।
+                  </p>
                 </div>
               </div>
 

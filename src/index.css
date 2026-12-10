@@ -107,7 +107,7 @@ body, header, nav, footer, .theme-transition {
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: marqueeScroll 28s linear infinite;
+  animation: marqueeScroll 85s linear infinite;
 }
 
 .animate-marquee-smooth:hover,

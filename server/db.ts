@@ -182,6 +182,22 @@ export interface StatusHistoryItem {
   note?: string;
 }
 
+export interface LockerDocumentItem {
+  id: string;
+  jobId: string;
+  trackingCode: string;
+  title: string;
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  fileSize: number;
+  filePath?: string;
+  uploadedBy: 'customer' | 'admin';
+  uploadedAt: string;
+  lastAccessedAt?: string;
+  lastDownloadedAt?: string;
+}
+
 export interface WorkJob {
   id: string;
   trackingCode: string; // e.g. AK-94821
@@ -213,9 +229,20 @@ export interface WorkJob {
   completedDocMimeType?: string;
   completedDocFilePath?: string;
   completedDocUploadedAt?: string;
+  completedDocLastAccessedAt?: string;
+  completedDocLastDownloadedAt?: string;
   digitalLockerShieldActive?: boolean;
   digitalLockerFee?: number;
   digitalLockerStatus?: 'Active Shield' | 'Not Active';
+  digitalLockerActivatedAt?: string;
+  digitalLockerExpiresAt?: string;
+  digitalLockerPassState?: 'ACTIVE' | 'EXPIRED' | 'NOT_ACTIVE';
+  lockerPinHash?: string;
+  lockerPinConfigured?: boolean;
+  lockerPin?: string;
+  clearLockerPin?: boolean;
+  lockerDocuments?: LockerDocumentItem[];
+  lastLockerAccessAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -340,11 +367,12 @@ export const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 export const BANNER_UPLOADS_DIR = path.join(UPLOADS_DIR, 'banners');
 export const DOCS_UPLOADS_DIR = path.join(UPLOADS_DIR, 'docs');
 export const COMPLETED_DOCS_DIR = path.join(UPLOADS_DIR, 'completed_docs');
+export const LOCKER_DOCS_DIR = path.join(UPLOADS_DIR, 'locker_docs');
 export const CERTIFICATES_UPLOADS_DIR = path.join(UPLOADS_DIR, 'certificates');
 export const BRANDING_UPLOADS_DIR = path.join(UPLOADS_DIR, 'branding');
 
 // Ensure required directories exist
-[DATA_DIR, UPLOADS_DIR, BANNER_UPLOADS_DIR, DOCS_UPLOADS_DIR, COMPLETED_DOCS_DIR, CERTIFICATES_UPLOADS_DIR, BRANDING_UPLOADS_DIR].forEach((dir) => {
+[DATA_DIR, UPLOADS_DIR, BANNER_UPLOADS_DIR, DOCS_UPLOADS_DIR, COMPLETED_DOCS_DIR, LOCKER_DOCS_DIR, CERTIFICATES_UPLOADS_DIR, BRANDING_UPLOADS_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -2206,12 +2234,79 @@ class DatabaseManager {
     return history;
   }
 
+  public computeLockerPassInfo(job: WorkJob): {
+    passState: 'ACTIVE' | 'EXPIRED' | 'NOT_ACTIVE';
+    isActive: boolean;
+    isExpired: boolean;
+    validTill?: string;
+    activatedAt?: string;
+  } {
+    const shieldFlag = Boolean(job.digitalLockerShieldActive || job.digitalLockerStatus === 'Active Shield');
+    if (!shieldFlag) {
+      return {
+        passState: 'NOT_ACTIVE',
+        isActive: false,
+        isExpired: false,
+        validTill: job.digitalLockerExpiresAt || undefined,
+        activatedAt: job.digitalLockerActivatedAt || undefined
+      };
+    }
+
+    const activatedBase = job.digitalLockerActivatedAt || job.createdAt || job.updatedAt || new Date().toISOString();
+    let validTill = (job.digitalLockerExpiresAt || '').trim();
+    if (!validTill) {
+      const baseMs = new Date(activatedBase).getTime();
+      const expiryDate = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + 365 * 24 * 60 * 60 * 1000);
+      validTill = expiryDate.toISOString().slice(0, 10);
+    }
+
+    let expiryMs: number;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(validTill)) {
+      expiryMs = new Date(`${validTill}T23:59:59.999+05:30`).getTime();
+    } else {
+      expiryMs = new Date(validTill).getTime();
+    }
+
+    const isExpired = Number.isFinite(expiryMs) && Date.now() > expiryMs;
+    return {
+      passState: isExpired ? 'EXPIRED' : 'ACTIVE',
+      isActive: !isExpired,
+      isExpired,
+      validTill,
+      activatedAt: activatedBase
+    };
+  }
+
+  private sanitizeJobOutput(job: WorkJob, includeServerPaths = true): WorkJob {
+    const passInfo = this.computeLockerPassInfo(job);
+    const {
+      lockerPinHash: _pinHash,
+      lockerPin: _plainPin,
+      clearLockerPin: _clearPin,
+      lockerDocuments,
+      ...rest
+    } = job;
+
+    const cleanLockerDocs = Array.isArray(lockerDocuments)
+      ? lockerDocuments.map(({ filePath, ...docRest }) =>
+          includeServerPaths && filePath ? { ...docRest, filePath } : docRest
+        )
+      : [];
+
+    return {
+      ...rest,
+      statusHistory: this.ensureStatusHistory(job),
+      lockerPinConfigured: Boolean(job.lockerPinHash),
+      digitalLockerActivatedAt: passInfo.activatedAt,
+      digitalLockerExpiresAt: passInfo.validTill,
+      digitalLockerPassState: passInfo.passState,
+      lockerDocuments: cleanLockerDocs
+    };
+  }
+
   public getJobs(): WorkJob[] {
     return [...this.data.jobs]
-      .map((j) => ({
-        ...j,
-        statusHistory: this.ensureStatusHistory(j)
-      }))
+      .map((j) => this.sanitizeJobOutput(j, true))
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   }
 
@@ -2219,6 +2314,12 @@ class DatabaseManager {
     const cleanId = id.trim();
     const job = this.data.jobs.find((j) => j.id === cleanId);
     return job ? { ...job, statusHistory: this.ensureStatusHistory(job) } : undefined;
+  }
+
+  public verifyJobLockerPin(job: WorkJob, pin: string): boolean {
+    const clean = String(pin || '').trim();
+    if (!/^\d{4,6}$/.test(clean) || !job.lockerPinHash) return false;
+    return bcrypt.compareSync(clean, job.lockerPinHash);
   }
 
   public findJobByCode(code: string): WorkJob | undefined {
@@ -2273,9 +2374,112 @@ class DatabaseManager {
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   }
 
+  public recordLockerAccess(
+    jobId: string,
+    opts?: { completedDoc?: boolean; download?: boolean }
+  ): void {
+    const idx = this.data.jobs.findIndex((j) => j.id === jobId);
+    if (idx === -1) return;
+    const now = new Date().toISOString();
+    this.data.jobs[idx].lastLockerAccessAt = now;
+    if (opts?.completedDoc) {
+      this.data.jobs[idx].completedDocLastAccessedAt = now;
+      if (opts.download) {
+        this.data.jobs[idx].completedDocLastDownloadedAt = now;
+      }
+    }
+    this.save();
+  }
+
+  public addLockerDocument(
+    jobId: string,
+    doc: Omit<LockerDocumentItem, 'id' | 'jobId' | 'trackingCode' | 'uploadedAt'>
+  ): LockerDocumentItem | null {
+    const idx = this.data.jobs.findIndex((j) => j.id === jobId);
+    if (idx === -1) return null;
+    const now = new Date().toISOString();
+    const item: LockerDocumentItem = {
+      ...doc,
+      id: `ldoc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      jobId: this.data.jobs[idx].id,
+      trackingCode: this.data.jobs[idx].trackingCode,
+      uploadedAt: now,
+      lastAccessedAt: now
+    };
+    const existingDocs = Array.isArray(this.data.jobs[idx].lockerDocuments)
+      ? this.data.jobs[idx].lockerDocuments!
+      : [];
+    this.data.jobs[idx].lockerDocuments = [item, ...existingDocs];
+    this.data.jobs[idx].lastLockerAccessAt = now;
+    this.save();
+    return item;
+  }
+
+  public findLockerDocumentForCustomer(
+    docId: string,
+    mobile: string
+  ): { job: WorkJob; doc: LockerDocumentItem } | null {
+    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (!docId || cleanMobile.length < 10) return null;
+    for (const job of this.data.jobs) {
+      const jobMobile = (job.customerMobile || '').replace(/\D/g, '').slice(-10);
+      if (jobMobile !== cleanMobile) continue;
+      const docs = Array.isArray(job.lockerDocuments) ? job.lockerDocuments : [];
+      const found = docs.find((d) => d.id === docId);
+      if (found) {
+        return { job, doc: found };
+      }
+    }
+    return null;
+  }
+
+  public recordLockerDocAccess(jobId: string, docId: string, isDownload: boolean): void {
+    const jobIdx = this.data.jobs.findIndex((j) => j.id === jobId);
+    if (jobIdx === -1) return;
+    const docs = this.data.jobs[jobIdx].lockerDocuments;
+    if (!Array.isArray(docs)) return;
+    const docIdx = docs.findIndex((d) => d.id === docId);
+    if (docIdx === -1) return;
+    const now = new Date().toISOString();
+    docs[docIdx].lastAccessedAt = now;
+    if (isDownload) {
+      docs[docIdx].lastDownloadedAt = now;
+    }
+    this.data.jobs[jobIdx].lastLockerAccessAt = now;
+    this.save();
+  }
+
+  public deleteLockerDocumentForCustomer(docId: string, mobile: string): boolean {
+    const cleanMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (!docId || cleanMobile.length < 10) return false;
+    const lockerBase = path.resolve(LOCKER_DOCS_DIR);
+    for (const job of this.data.jobs) {
+      const jobMobile = (job.customerMobile || '').replace(/\D/g, '').slice(-10);
+      if (jobMobile !== cleanMobile || !Array.isArray(job.lockerDocuments)) continue;
+      const idx = job.lockerDocuments.findIndex((d) => d.id === docId);
+      if (idx !== -1) {
+        const [removed] = job.lockerDocuments.splice(idx, 1);
+        if (removed?.filePath) {
+          const resolved = path.resolve(removed.filePath);
+          if (resolved.startsWith(lockerBase + path.sep) && fs.existsSync(resolved)) {
+            try {
+              fs.unlinkSync(resolved);
+            } catch (err) {
+              console.warn('Could not delete locker file from disk:', err);
+            }
+          }
+        }
+        this.save();
+        return true;
+      }
+    }
+    return false;
+  }
+
   public saveJob(job: Partial<WorkJob> & { customerName: string; serviceName: string }): WorkJob {
     let saved: WorkJob;
     const now = new Date().toISOString();
+    const defaultOneYearExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
     const toNum = (val: unknown): number | undefined => {
       if (val === undefined || val === null || val === '') return undefined;
@@ -2315,6 +2519,18 @@ class DatabaseManager {
       return fallbackActive;
     };
 
+    const resolveIncomingPinHash = (existingHash?: string): string | undefined => {
+      if (job.clearLockerPin) return undefined;
+      if (job.lockerPin !== undefined && String(job.lockerPin).trim() !== '') {
+        const cleanPin = String(job.lockerPin).trim();
+        if (!/^\d{4,6}$/.test(cleanPin)) {
+          throw new Error('Locker PIN must be 4 to 6 numeric digits (0-9 only).');
+        }
+        return bcrypt.hashSync(cleanPin, 10);
+      }
+      return existingHash;
+    };
+
     if (job.id) {
       const idx = this.data.jobs.findIndex((j) => j.id === job.id);
       if (idx !== -1) {
@@ -2331,14 +2547,36 @@ class DatabaseManager {
           });
         }
 
+        const wasShieldActive = Boolean(existing.digitalLockerShieldActive || existing.digitalLockerStatus === 'Active Shield');
         const shieldActive = resolveShieldActive(
           job.digitalLockerShieldActive,
           job.digitalLockerStatus,
-          Boolean(existing.digitalLockerShieldActive || existing.digitalLockerStatus === 'Active Shield')
+          wasShieldActive
         );
         const lockerFee = toNum(job.digitalLockerFee) ?? existing.digitalLockerFee ?? 49;
+        const nextPinHash = resolveIncomingPinHash(existing.lockerPinHash);
 
-        const { statusHistory: _ignoredClientHistory, ...restJob } = job;
+        const incomingExpiry = job.digitalLockerExpiresAt !== undefined ? String(job.digitalLockerExpiresAt).trim() : undefined;
+        let nextActivatedAt = existing.digitalLockerActivatedAt;
+        let nextExpiresAt = incomingExpiry !== undefined ? incomingExpiry : existing.digitalLockerExpiresAt;
+        if (shieldActive) {
+          if (!nextActivatedAt || !wasShieldActive) {
+            nextActivatedAt = job.digitalLockerActivatedAt || now;
+          }
+          if (!nextExpiresAt) {
+            nextExpiresAt = defaultOneYearExpiry;
+          }
+        }
+
+        const {
+          statusHistory: _ignoredClientHistory,
+          lockerPin: _ignoredPlainPin,
+          clearLockerPin: _ignoredClearPin,
+          lockerPinConfigured: _ignoredConfigured,
+          digitalLockerPassState: _ignoredPassState,
+          ...restJob
+        } = job;
+
         this.data.jobs[idx] = {
           ...existing,
           ...restJob,
@@ -2363,9 +2601,16 @@ class DatabaseManager {
           completedDocMimeType: job.completedDocMimeType !== undefined ? job.completedDocMimeType : existing.completedDocMimeType,
           completedDocFilePath: job.completedDocFilePath !== undefined ? job.completedDocFilePath : existing.completedDocFilePath,
           completedDocUploadedAt: job.completedDocUploadedAt !== undefined ? job.completedDocUploadedAt : existing.completedDocUploadedAt,
+          completedDocLastAccessedAt: existing.completedDocLastAccessedAt,
+          completedDocLastDownloadedAt: existing.completedDocLastDownloadedAt,
           digitalLockerShieldActive: shieldActive,
           digitalLockerFee: lockerFee,
           digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
+          digitalLockerActivatedAt: nextActivatedAt,
+          digitalLockerExpiresAt: nextExpiresAt,
+          lockerPinHash: nextPinHash,
+          lockerDocuments: existing.lockerDocuments,
+          lastLockerAccessAt: existing.lastLockerAccessAt,
           updatedAt: now
         };
         saved = this.data.jobs[idx];
@@ -2374,6 +2619,13 @@ class DatabaseManager {
         const initialStatus: JobStatus = job.status || 'Received';
         const initialNotes = job.statusNotes || 'आपके दस्तावेज़ प्राप्त हो गए हैं';
         const shieldActive = resolveShieldActive(job.digitalLockerShieldActive, job.digitalLockerStatus, false);
+        const nextPinHash = resolveIncomingPinHash(undefined);
+        const nextExpiresAt =
+          job.digitalLockerExpiresAt !== undefined && String(job.digitalLockerExpiresAt).trim()
+            ? String(job.digitalLockerExpiresAt).trim()
+            : shieldActive
+            ? defaultOneYearExpiry
+            : undefined;
         saved = {
           id: job.id,
           trackingCode,
@@ -2414,6 +2666,10 @@ class DatabaseManager {
           digitalLockerShieldActive: shieldActive,
           digitalLockerFee: toNum(job.digitalLockerFee) ?? 49,
           digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
+          digitalLockerActivatedAt: shieldActive ? now : undefined,
+          digitalLockerExpiresAt: nextExpiresAt,
+          lockerPinHash: nextPinHash,
+          lockerDocuments: [],
           createdAt: now,
           updatedAt: now
         };
@@ -2424,6 +2680,13 @@ class DatabaseManager {
       const initialStatus: JobStatus = job.status || 'Received';
       const initialNotes = job.statusNotes || 'आपके दस्तावेज़ प्राप्त हो गए हैं';
       const shieldActive = resolveShieldActive(job.digitalLockerShieldActive, job.digitalLockerStatus, false);
+      const nextPinHash = resolveIncomingPinHash(undefined);
+      const nextExpiresAt =
+        job.digitalLockerExpiresAt !== undefined && String(job.digitalLockerExpiresAt).trim()
+          ? String(job.digitalLockerExpiresAt).trim()
+          : shieldActive
+          ? defaultOneYearExpiry
+          : undefined;
       saved = {
         id: `job-${Date.now()}`,
         trackingCode,
@@ -2464,13 +2727,17 @@ class DatabaseManager {
         digitalLockerShieldActive: shieldActive,
         digitalLockerFee: toNum(job.digitalLockerFee) ?? 49,
         digitalLockerStatus: shieldActive ? 'Active Shield' : 'Not Active',
+        digitalLockerActivatedAt: shieldActive ? now : undefined,
+        digitalLockerExpiresAt: nextExpiresAt,
+        lockerPinHash: nextPinHash,
+        lockerDocuments: [],
         createdAt: now,
         updatedAt: now
       };
       this.data.jobs.unshift(saved);
     }
     this.save();
-    return saved;
+    return this.sanitizeJobOutput(saved, true);
   }
 
   public deleteJob(idOrCode: string): boolean {

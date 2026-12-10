@@ -9,6 +9,7 @@ interface FlashNewsTickerProps {
 
 export const FlashNewsTicker: React.FC<FlashNewsTickerProps> = ({ news, onNewsClick }) => {
   const [isManuallyPaused, setIsManuallyPaused] = useState(false);
+  const [isInteractionPaused, setIsInteractionPaused] = useState(false);
 
   const activeNews = news
     .filter((item) => item.active)
@@ -42,9 +43,16 @@ export const FlashNewsTicker: React.FC<FlashNewsTickerProps> = ({ news, onNewsCl
     }
   };
 
+  const isPaused = isManuallyPaused || isInteractionPaused;
+
   return (
     <div
       id="flash-news-ticker-container"
+      onMouseEnter={() => setIsInteractionPaused(true)}
+      onMouseLeave={() => setIsInteractionPaused(false)}
+      onTouchStart={() => setIsInteractionPaused(true)}
+      onTouchEnd={() => setIsInteractionPaused(false)}
+      onTouchCancel={() => setIsInteractionPaused(false)}
       className="group-marquee w-full bg-gradient-to-r from-red-600 via-rose-600 to-red-600 text-white border-b border-red-700/80 shadow-md relative z-20 overflow-hidden select-none"
     >
       <div className="max-w-7xl mx-auto flex items-center h-10 sm:h-11 px-3 sm:px-4">
@@ -74,7 +82,7 @@ export const FlashNewsTicker: React.FC<FlashNewsTickerProps> = ({ news, onNewsCl
             id="marquee-scroll-track"
             className="animate-marquee-smooth flex items-center whitespace-nowrap cursor-pointer py-1"
             style={{
-              animationPlayState: isManuallyPaused ? 'paused' : undefined
+              animationPlayState: isPaused ? 'paused' : undefined
             }}
           >
             {repeatedNews.map((item, idx) => (

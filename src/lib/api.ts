@@ -1209,19 +1209,21 @@ export const clearCustomerBrowserStorage = () => {
 
 export async function customerLogin(
   mobile: string,
-  tokenNumber: string
+  tokenNumber: string,
+  lockerPin: string
 ): Promise<{ token: string; data: CustomerPortalData }> {
   const res = await fetch('/api/customer/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       mobile: mobile.replace(/\D/g, '').slice(-10),
-      tokenNumber: tokenNumber.trim().toUpperCase()
+      tokenNumber: tokenNumber.trim().toUpperCase(),
+      lockerPin: lockerPin.trim()
     })
   });
   const json = await res.json();
   if (!res.ok || !json.success || !json.token) {
-    throw new Error(json.error || 'लॉगिन असफल रहा। कृपया सही मोबाइल नंबर और टोकन नंबर दर्ज करें।');
+    throw new Error(json.error || 'लॉगिन असफल रहा। कृपया सही मोबाइल नंबर, टोकन नंबर और Locker PIN दर्ज करें।');
   }
   setCustomerToken(json.token);
   return { token: json.token, data: json.data };
@@ -1269,6 +1271,7 @@ export async function downloadCustomerDocument(
     headers: { Authorization: `Bearer ${token}` }
   });
   if (!res.ok) {
+    if (res.status === 401) setCustomerToken(null);
     const err = await res.json().catch(() => ({ error: 'Document download blocked.' }));
     throw new Error(err.error || 'Document download failed.');
   }
@@ -1278,6 +1281,80 @@ export async function downloadCustomerDocument(
   const resolvedName = match ? decodeURIComponent(match[1]) : fallbackName;
   return { blob, filename: resolvedName };
 }
+
+export async function uploadCustomerLockerDocument(
+  jobId: string,
+  file: File,
+  title?: string
+): Promise<CustomerPortalData> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new Error('कृपया पहले Customer Portal में लॉगिन करें।');
+  }
+  const formData = new FormData();
+  formData.append('jobId', jobId);
+  if (title && title.trim()) {
+    formData.append('title', title.trim());
+  }
+  formData.append('document', file);
+
+  const res = await fetch('/api/customer/locker-docs/upload', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData
+  });
+  const json = await res.json().catch(() => ({ success: false, error: 'Upload failed.' }));
+  if (!res.ok || !json.success) {
+    if (res.status === 401) setCustomerToken(null);
+    throw new Error(json.error || 'दस्तावेज़ अपलोड करने में समस्या आई।');
+  }
+  return json.data;
+}
+
+export async function downloadCustomerLockerDocument(
+  docId: string,
+  fallbackName = 'locker-document',
+  mode: 'download' | 'view' = 'download'
+): Promise<{ blob: Blob; filename: string }> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new Error('कृपया पहले Customer Portal में लॉगिन करें।');
+  }
+  const res = await fetch(
+    `/api/customer/locker-docs/${encodeURIComponent(docId)}/download?mode=${mode}`,
+    {
+      headers: { Authorization: `Bearer ${token}` }
+    }
+  );
+  if (!res.ok) {
+    if (res.status === 401) setCustomerToken(null);
+    const err = await res.json().catch(() => ({ error: 'Document access blocked.' }));
+    throw new Error(err.error || 'दस्तावेज़ प्राप्त करने में समस्या आई।');
+  }
+  const blob = await res.blob();
+  const disp = res.headers.get('Content-Disposition') || '';
+  const match = disp.match(/filename\*=UTF-8''([^;]+)/i) || disp.match(/filename="([^"]+)"/i);
+  const resolvedName = match ? decodeURIComponent(match[1]) : fallbackName;
+  return { blob, filename: resolvedName };
+}
+
+export async function deleteCustomerLockerDocument(docId: string): Promise<CustomerPortalData> {
+  const token = getCustomerToken();
+  if (!token) {
+    throw new Error('कृपया पहले Customer Portal में लॉगिन करें।');
+  }
+  const res = await fetch(`/api/customer/locker-docs/${encodeURIComponent(docId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const json = await res.json().catch(() => ({ success: false, error: 'Delete failed.' }));
+  if (!res.ok || !json.success) {
+    if (res.status === 401) setCustomerToken(null);
+    throw new Error(json.error || 'दस्तावेज़ हटाने में समस्या आई।');
+  }
+  return json.data;
+}
+
 
 
 
